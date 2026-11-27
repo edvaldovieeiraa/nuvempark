@@ -3,8 +3,27 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { registrarAuditoria, diffCampos, brl } from "@/lib/auditoria";
+import {
+  normalizarRegra,
+  temRegras,
+  validarRegras,
+  type RegraJson,
+} from "@/lib/regras-horario";
+import {
+  aparelhosSemSuporte,
+  regrasHorarioLiberado,
+} from "@/lib/regras-horario-servidor";
 
-export type Resultado = { ok: boolean; msg: string } | null;
+export type Resultado = {
+  ok: boolean;
+  msg: string;
+  /**
+   * A tabela passa a ter regras e o pátio tem aparelhos sem suporte: o
+   * formulário abre a confirmação (spec req. 13) e reenvia com
+   * `confirmou_aparelhos=1`.
+   */
+  confirmar?: boolean;
+} | null;
 
 const ROTULOS: Record<string, string> = {
   nome: "nome",
@@ -39,6 +58,76 @@ const FMT: Record<string, (v: unknown) => string> = {
  * padrões dele (as colunas são NOT NULL). Tipo "Todos os tipos" não vale para
  * hóspede: a tabela do atraso é escolhida entre as avulsas de UM tipo.
  */
+/**
+ * Regras de horário do formulário (campo oculto `regras_horario`, JSON).
+ * Chave desligada: a coluna não é tocada, e regras enviadas são recusadas.
+ * Ligada: normaliza e valida de novo (o formulário já validou) — req. 1 e 3.
+ */
+function lerRegras(
+  formData: FormData,
+): { ok: true; regras: RegraJson[] | undefined } | { ok: false; msg: string } {
+  const bruto = formData.get("regras_horario");
+  if (bruto === null || String(bruto).trim() === "") return { ok: true, regras: undefined };
+  let lista: unknown;
+  try {
+    lista = JSON.parse(String(bruto));
+  } catch {
+    return { ok: false, msg: "As regras de horário vieram num formato inválido." };
+  }
+  if (!Array.isArray(lista)) {
+    return { ok: false, msg: "As regras de horário vieram num formato inválido." };
+  }
+  if (!regrasHorarioLiberado()) {
+    return lista.length === 0
+      ? { ok: true, regras: undefined }
+      : { ok: false, msg: "As regras de horário ainda não estão liberadas para o seu painel." };
+  }
+  const regras = (lista as RegraJson[]).map((r) =>
+    normalizarRegra({
+      id: String(r?.id ?? ""),
+      nome: String(r?.nome ?? ""),
+      dias: Array.isArray(r?.dias) ? r.dias.map(Number) : [],
+      hora_inicio: String(r?.hora_inicio ?? ""),
+      hora_fim: String(r?.hora_fim ?? ""),
+      cobrar_do_inicio: r?.cobrar_do_inicio === true,
+      degraus: Array.isArray(r?.degraus) ? r.degraus : [],
+      adicional_minutos: Number(r?.adicional_minutos),
+      adicional_valor: Number(r?.adicional_valor),
+    }),
+  );
+  if (regras.some((r) => !r.id)) {
+    return { ok: false, msg: "As regras de horário vieram num formato inválido." };
+  }
+  const erros = validarRegras(regras);
+  if (erros.length > 0) {
+    const r = regras.find((x) => x.id === erros[0]!.regraId);
+    return { ok: false, msg: `Regra "${r?.nome || "sem nome"}": ${erros[0]!.mensagem}` };
+  }
+  return { ok: true, regras };
+}
+
+/**
+ * Confirmação do req. 13: a tabela passa de zero para uma ou mais regras e o
+ * pátio tem aparelhos ativos sem suporte. Conferida AQUI também, para não
+ * depender só do formulário.
+ */
+async function precisaConfirmar(
+  sb: Awaited<ReturnType<typeof createClient>>,
+  formData: FormData,
+  patioId: string | null,
+  regrasAntes: unknown,
+  regrasDepois: RegraJson[] | undefined,
+): Promise<boolean> {
+  if (!regrasDepois || regrasDepois.length === 0) return false;
+  if (temRegras({ regras_horario: regrasAntes })) return false;
+  if (formData.get("confirmou_aparelhos") === "1") return false;
+  if (!patioId) return false;
+  return (await aparelhosSemSuporte(sb, patioId)).length > 0;
+}
+
+const MSG_CONFIRMAR =
+  "Há aparelhos que ainda não entendem regras de horário. Confira o que acontece com eles antes de salvar.";
+
 function lerValores(
   formData: FormData,
 ): { ok: true; valores: Record<string, unknown>; nome: string; tipoVeiculo: string } | { ok: false; msg: string } {
@@ -71,9 +160,15 @@ function lerValores(
         diaria_valor: diariaValor,
         diaria_horas: diariaHoras,
         tarifa_atraso_id: atraso || null,
+        // Hóspede não tem regras de horário (req. 2). Só com a chave ligada:
+        // ela pressupõe a db/52 aplicada.
+        ...(regrasHorarioLiberado() ? { regras_horario: [] } : {}),
       },
     };
   }
+
+  const regras = lerRegras(formData);
+  if (!regras.ok) return regras;
 
   return {
     ok: true,
@@ -95,8 +190,18 @@ function lerValores(
       pernoite_valor: num("pernoite_valor"),
       pernoite_hora_inicio: num("pernoite_hora_inicio"),
       pernoite_hora_fim: num("pernoite_hora_fim"),
+      ...(regras.regras !== undefined ? { regras_horario: regras.regras } : {}),
     },
   };
+}
+
+/** "regras de horário 0 → 2" para a auditoria (o diff genérico não compara listas). */
+function resumoRegras(antes: unknown, depois: unknown): string | null {
+  if (depois === undefined) return null;
+  const a = Array.isArray(antes) ? antes : [];
+  const d = Array.isArray(depois) ? depois : [];
+  if (JSON.stringify(a) === JSON.stringify(d)) return null;
+  return `regras de horário ${a.length} → ${d.length}`;
 }
 
 export async function criarTarifa(
@@ -114,6 +219,18 @@ export async function criarTarifa(
   const lidos = lerValores(formData);
   if (!lidos.ok) return { ok: false, msg: lidos.msg };
   const { valores, nome, tipoVeiculo } = lidos;
+
+  if (
+    await precisaConfirmar(
+      sb,
+      formData,
+      patioId,
+      [],
+      valores.regras_horario as RegraJson[] | undefined,
+    )
+  ) {
+    return { ok: false, msg: MSG_CONFIRMAR, confirmar: true };
+  }
 
   const { error } = await sb
     .from("tarifas")
@@ -146,14 +263,28 @@ export async function atualizarTarifa(
   if (!lidos.ok) return { ok: false, msg: lidos.msg };
   const { valores, nome, tipoVeiculo } = lidos;
 
-  // Estado anterior para o diff antes→depois.
+  // Estado anterior para o diff antes→depois. `regras_horario` (db/52) só com
+  // a chave ligada: ela pressupõe a migração aplicada.
   const { data: antes } = await sb
     .from("tarifas")
     .select(
-      "patio_id, nome, tipo_veiculo, modalidade, diaria_valor, diaria_horas, tarifa_atraso_id, fracao_inicial_minutos, fracao_inicial_valor, fracao_adicional_minutos, fracao_adicional_valor, teto_diaria, tolerancia_minutos, pernoite_valor, pernoite_hora_inicio, pernoite_hora_fim",
+      `patio_id, nome, tipo_veiculo, modalidade, diaria_valor, diaria_horas, tarifa_atraso_id, fracao_inicial_minutos, fracao_inicial_valor, fracao_adicional_minutos, fracao_adicional_valor, teto_diaria, tolerancia_minutos, pernoite_valor, pernoite_hora_inicio, pernoite_hora_fim${regrasHorarioLiberado() ? ", regras_horario" : ""}`,
     )
     .eq("id", id)
     .maybeSingle();
+  const anterior = antes as Record<string, unknown> | null;
+
+  if (
+    await precisaConfirmar(
+      sb,
+      formData,
+      (anterior?.patio_id as string | undefined) ?? null,
+      anterior?.regras_horario,
+      valores.regras_horario as RegraJson[] | undefined,
+    )
+  ) {
+    return { ok: false, msg: MSG_CONFIRMAR, confirmar: true };
+  }
 
   const { error } = await sb.from("tarifas").update(valores).eq("id", id);
   if (error) {
@@ -161,13 +292,20 @@ export async function atualizarTarifa(
     return { ok: false, msg: "Não foi possível salvar a tarifa." };
   }
 
-  const dif = antes
-    ? diffCampos(antes, valores, ROTULOS, FMT)
+  const dif = anterior
+    ? diffCampos(anterior, valores, ROTULOS, FMT)
     : { mudou: false, resumo: "", antes: {}, depois: {} };
+  const mudouRegras = resumoRegras(anterior?.regras_horario, valores.regras_horario);
+  if (mudouRegras) {
+    dif.mudou = true;
+    dif.resumo = [dif.resumo, mudouRegras].filter(Boolean).join("; ");
+    dif.antes = { ...dif.antes, regras_horario: anterior?.regras_horario ?? [] };
+    dif.depois = { ...dif.depois, regras_horario: valores.regras_horario };
+  }
   await registrarAuditoria({
     modulo: "tarifas",
     acao: "alterou",
-    patioId: (antes?.patio_id as string | undefined) ?? null,
+    patioId: (anterior?.patio_id as string | undefined) ?? null,
     descricao: dif.mudou
       ? `Alterou a tarifa "${nome}" (${tipoVeiculo}): ${dif.resumo}`
       : `Salvou a tarifa "${nome}" (${tipoVeiculo}) sem mudança de valores`,
