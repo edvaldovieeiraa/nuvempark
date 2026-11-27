@@ -531,7 +531,7 @@ function ComoSaiuOValor({
       )}
       {notas.length > 0 && (
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: corTexto2, lineHeight: 1.6 }}>
-          {notas.map((n) => (
+          {[...new Set(notas)].map((n) => (
             <li key={n}>{n}</li>
           ))}
         </ul>

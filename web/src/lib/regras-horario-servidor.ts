@@ -71,6 +71,7 @@ export async function tarifasResumoDoPatio(
     .eq("patio_id", patioId)
     .eq("ativo", true)
     .order("ordem");
+  if (error) console.error("[regras-horario] tarifasResumoDoPatio:", error);
   if (error || !data) return [];
   return data as TarifaResumo[];
 }

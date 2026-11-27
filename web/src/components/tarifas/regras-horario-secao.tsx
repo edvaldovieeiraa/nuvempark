@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Plus, Undo2 } from "lucide-react";
 import {
+  normalizarRegra,
   regraDePartida,
   regrasListradas,
   type ErroRegra,
@@ -22,12 +23,13 @@ export function comChaves(regras: RegraJson[]): RegraJson[] {
   }));
 }
 
-/** O que vai para o campo oculto: sem as chaves locais. */
+/**
+ * O que vai para o campo oculto e para o simulador: normalizada como a API
+ * grava (sem as chaves locais; adicional R$ 0 grava 60 min). Sem isso o motor
+ * descartaria uma regra com "a cada" vazio e adicional zero.
+ */
 export function semChaves(regras: RegraJson[]): RegraJson[] {
-  return regras.map((r) => ({
-    ...r,
-    degraus: r.degraus.map((d) => ({ ate_minutos: d.ate_minutos, valor: d.valor })),
-  }));
+  return regras.map(normalizarRegra);
 }
 
 type Desfazer = { msg: string; antes: RegraJson[]; abertos: string[] };
@@ -92,7 +94,12 @@ export function RegrasHorarioSecao({
   }
 
   return (
-    <div>
+    <div
+      // Enter num campo do cartão não pode salvar a tarifa no meio da edição.
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+      }}
+    >
       <div style={cssSection}>Regras de horário</div>
       <p style={{ margin: "6px 0 0", fontSize: 12, color: COR_TEXTO_2, lineHeight: 1.5 }}>
         Preço diferente por horário e dia da semana. Fora destes horários vale o preço base. O app

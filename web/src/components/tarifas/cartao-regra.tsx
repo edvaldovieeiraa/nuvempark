@@ -11,6 +11,7 @@ import {
   avisoSemAdicional,
   exemploDaRegra,
   momentoNaSemana,
+  normalizarRegra,
   resumoRegra,
   validarRegras,
   viraODia,
@@ -188,7 +189,8 @@ function Exemplo({ regra, regras, base }: { regra: RegraJson; regras: RegraJson[
       tolerancia_minutos: 0,
       teto_diaria: 0,
       pernoite_valor: 0,
-      regras_horario: regras.map((r) => (r.id === regra.id ? { ...r, cobrar_do_inicio: cobrar } : r)),
+      // Normalizada como é gravada: o motor descarta regra com número inválido.
+      regras_horario: regras.map((r) => normalizarRegra(r.id === regra.id ? { ...r, cobrar_do_inicio: cobrar } : r)),
     });
     const linha = (cobrar: boolean) => {
       const res = calcularTarifa(entrada, saida, tarifa(cobrar));
@@ -269,7 +271,10 @@ export function CartaoRegra({
   const nome = regra.nome.trim() || "Regra sem nome";
   const cor = corRegra(id);
   const fundo = fundoRegra(cor, listrada);
-  const todoDia = diaInteiro(regra);
+  // A caixa "O dia todo" é 00:00–00:00. Outro início igual ao fim também vale
+  // o dia todo no motor, mas não trava os campos no meio da digitação.
+  const todoDia = regra.hora_inicio === "00:00" && regra.hora_fim === "00:00";
+  const iguais = diaInteiro(regra) && !todoDia;
 
   const errosDe = (campo: ErroRegra["campo"]) => erros.filter((e) => e.campo === campo);
   const eNome = errosDe("nome");
@@ -389,6 +394,9 @@ export function CartaoRegra({
                   {campo === "hora_inicio" ? "Começa às" : "Termina às"}
                   {campo === "hora_fim" && viraODia(regra) && (
                     <span style={{ fontWeight: 600, color: COR_TEXTO_2 }}> (vira o dia)</span>
+                  )}
+                  {campo === "hora_fim" && iguais && (
+                    <span style={{ fontWeight: 600, color: COR_TEXTO_2 }}> (igual ao início: vale o dia todo)</span>
                   )}
                 </label>
                 <input
@@ -584,10 +592,10 @@ export function CartaoRegra({
               ? "Quem entrar neste horário paga a estadia toda por esta regra"
               : "Esta regra cobra só o tempo dentro do seu horário";
             const descricao = opcao
-              ? todoDia
+              ? diaInteiro(regra)
                 ? `Entrou num dia da ${nome}: ela cobra até a saída, mesmo nos dias seguintes.`
                 : `Entrou entre ${regra.hora_inicio} e ${regra.hora_fim}: a ${nome} cobra até a saída, mesmo depois das ${regra.hora_fim}. Quem chegou antes das ${regra.hora_inicio} paga só o trecho dela.`
-              : todoDia
+              : diaInteiro(regra)
                 ? `No fim do dia da ${nome} ela para de cobrar e o resto vai para a regra seguinte (ou para o preço base). Os valores somam.`
                 : `Às ${regra.hora_fim} a ${nome} para de cobrar e o resto vai para a regra seguinte (ou para o preço base). Os valores somam.`;
             return (
