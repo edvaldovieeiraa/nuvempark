@@ -18,6 +18,7 @@ import {
   ArrowUp,
   ArrowDown,
   Star,
+  Smartphone,
 } from "lucide-react";
 import { ModalSimulador } from "./simulador-modal";
 import {
@@ -28,6 +29,17 @@ import { nomeAmigavel } from "@/lib/nome-amigavel";
 import { useToast } from "@/components/ui/toast";
 import { Botao } from "@/components/ui/botao";
 import { Confirmar } from "@/components/ui/confirmar";
+import {
+  corRegra,
+  efeitosNoAppAntigo,
+  regrasDoBanco,
+  regrasListradas,
+  temRegras,
+  type TarifaResumo,
+} from "@/lib/regras-horario";
+import type { AparelhoSemSuporte } from "@/lib/regras-horario-servidor";
+import { frasesDosEfeitos, quandoSincronizou } from "./confirmar-regras-dialog";
+import { fundoRegra } from "./estilos";
 
 type Tarifa = {
   id: string;
@@ -48,6 +60,12 @@ type Tarifa = {
   diaria_valor?: number | null;
   diaria_horas?: number | null;
   tarifa_atraso_id?: string | null;
+  // db/52 — ausente num banco anterior à migração.
+  regras_horario?: unknown;
+  ordem?: number | null;
+  visivel_operador?: boolean | null;
+  vigencia_inicio?: string | null;
+  vigencia_fim?: string | null;
 };
 
 const ehHospede = (t: Tarifa) => t.modalidade === "hospede";
@@ -61,10 +79,15 @@ export function TarifasClient({
   tarifas,
   patioId,
   patioNome,
+  aparelhosSemSuporte = [],
+  tiposDoPatio = [],
 }: {
   tarifas: Tarifa[];
   patioId: string;
   patioNome: string;
+  /** Só vem preenchida com a chave ligada e alguma tabela com regras. */
+  aparelhosSemSuporte?: AparelhoSemSuporte[];
+  tiposDoPatio?: string[];
 }) {
   const [simulando, setSimulando] = useState<Tarifa | null>(null);
   const [ordem, setOrdem] = useState<Tarifa[]>(tarifas);
@@ -183,6 +206,14 @@ export function TarifasClient({
         </div>
       </motion.header>
 
+      {aparelhosSemSuporte.length > 0 && (
+        <AvisoAparelhos
+          aparelhos={aparelhosSemSuporte}
+          tarifas={tarifas}
+          tiposDoPatio={tiposDoPatio}
+        />
+      )}
+
       {/* KPIs */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
@@ -258,6 +289,7 @@ export function TarifasClient({
                   <Th right>1ª hora</Th>
                   <Th right>Hora adic.</Th>
                   <Th right>Diária</Th>
+                  <Th>Horários</Th>
                   <Th>Status</Th>
                   <Th right>Ações</Th>
                 </tr>
@@ -379,6 +411,9 @@ export function TarifasClient({
                       </td>
                         </>
                       )}
+                      <td style={{ padding: "12px 12px", minWidth: 150 }}>
+                        <Horarios tarifa={t} />
+                      </td>
                       <td style={{ padding: "12px 18px" }}>
                         <span
                           style={{
@@ -593,3 +628,123 @@ function BotaoDesativar({ tarifa }: { tarifa: Tarifa }) {
 }
 
 
+
+/** Coluna "Horários" (design, tela 4): chips das regras na cor do mapa. */
+function Horarios({ tarifa }: { tarifa: Tarifa }) {
+  if (ehHospede(tarifa)) {
+    return <span style={{ color: "#56655B", fontSize: 12 }}>Não se aplica</span>;
+  }
+  const regras = regrasDoBanco(tarifa.regras_horario);
+  if (regras.length === 0) {
+    return <span style={{ color: "#56655B", fontSize: 12 }}>Mesmo preço o dia todo</span>;
+  }
+  const listradas = regrasListradas(regras);
+  return (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {regras.map((r) => (
+        <span
+          key={r.id}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            height: 24,
+            padding: "0 9px",
+            borderRadius: 999,
+            background: "#fff",
+            border: "1px solid #E4E8EC",
+            color: "#1F2937",
+            fontSize: 12,
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 2,
+              background: fundoRegra(corRegra(r.id), listradas.has(r.id)),
+            }}
+          />
+          {r.nome || "Regra sem nome"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Faixa âmbar (design, tela 4; spec req. 12): aparelhos ativos que não
+ * entendem regras enquanto o pátio tem tabela com regras, e o que acontece
+ * neles.
+ */
+function AvisoAparelhos({
+  aparelhos,
+  tarifas,
+  tiposDoPatio,
+}: {
+  aparelhos: AparelhoSemSuporte[];
+  tarifas: Tarifa[];
+  tiposDoPatio: string[];
+}) {
+  const resumo = tarifas as TarifaResumo[];
+  const comRegras = tarifas.filter((t) => !ehHospede(t) && temRegras(t));
+  const frases = [
+    ...new Set(
+      comRegras.flatMap((t) =>
+        frasesDosEfeitos(t.nome, efeitosNoAppAntigo(resumo, t, tiposDoPatio)),
+      ),
+    ),
+  ];
+  const n = aparelhos.length;
+  const nomes = comRegras.map((t) => t.nome).join(", ");
+  return (
+    <div
+      role="status"
+      style={{
+        display: "flex",
+        gap: 14,
+        alignItems: "flex-start",
+        flexWrap: "wrap",
+        padding: "14px 16px",
+        borderRadius: 14,
+        background: "#FFFBEB",
+        border: "1px solid #FDE68A",
+        color: "#78350F",
+        fontSize: 13,
+        lineHeight: 1.55,
+      }}
+    >
+      <Smartphone aria-hidden="true" style={{ width: 20, height: 20, flexShrink: 0, marginTop: 1 }} />
+      <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+        <strong>
+          {n === 1 ? "1 aparelho ainda não mostra" : `${n} aparelhos ainda não mostram`}{" "}
+          {comRegras.length === 1 ? `a tabela ${nomes}, que tem` : `as tabelas ${nomes}, que têm`}{" "}
+          regras de horário:
+        </strong>{" "}
+        {aparelhos.map((a, i) => (
+          <span key={a.id}>
+            {i > 0 && (i === n - 1 ? " e " : ", ")}
+            <b>{a.nome}</b> ({quandoSincronizou(a.ultimoAcesso)})
+          </span>
+        ))}
+        . Atualize o app neles pela Google Play ou App Store.
+        {frases.length > 0 && (
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            {frases.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Link
+        href="/painel/dispositivos"
+        style={{ fontWeight: 700, color: "#92400E", textDecoration: "underline", whiteSpace: "nowrap", padding: "4px 0" }}
+      >
+        Ver aparelhos
+      </Link>
+    </div>
+  );
+}

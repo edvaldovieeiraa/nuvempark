@@ -3,6 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import { resolverPatio } from "@/lib/patio-scope";
 import { NovaTarifaForm } from "@/components/tarifas/nova-tarifa-form";
 import { SemPatio } from "@/components/sem-patio";
+import {
+  aparelhosSemSuporte,
+  regrasHorarioLiberado,
+  tarifasResumoDoPatio,
+} from "@/lib/regras-horario-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +50,17 @@ export default async function NovaTarifaPage({
           tolerancia_minutos: Number(t.tolerancia_minutos),
         }));
 
+
+  // Regras de horário (spec req. 13a): com a chave desligada nada aqui toca
+  // `regras_horario` — a coluna pode ainda não existir no banco.
+  const regrasLiberado = regrasHorarioLiberado();
+  const [semSuporte, tarifasDoPatio] = regrasLiberado
+    ? await Promise.all([
+        aparelhosSemSuporte(supabase, patioId),
+        tarifasResumoDoPatio(supabase, patioId),
+      ])
+    : [[], []];
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
@@ -76,7 +92,15 @@ export default async function NovaTarifaPage({
           que o app usa na cobrança.
         </div>
       </div>
-      <NovaTarifaForm patioId={patioId} tipos={tipos} avulsas={avulsas} />
+      <NovaTarifaForm
+        patioId={patioId}
+        tipos={tipos}
+        avulsas={avulsas}
+        regrasLiberado={regrasLiberado}
+        aparelhosSemSuporte={semSuporte}
+        tarifasDoPatio={tarifasDoPatio}
+        tiposDoPatio={tipos}
+      />
     </div>
   );
 }

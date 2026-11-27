@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Gauge, Loader2, Plus, Save } from "lucide-react";
@@ -14,55 +14,29 @@ import type { TarifaSim } from "@/lib/tarifa-engine";
 import { useToast } from "@/components/ui/toast";
 import { ModalSimulador } from "@/components/tarifas/simulador-modal";
 import { ComoCobra, CamposHospede, type AvulsaAtraso } from "@/components/tarifas/campos-hospede";
-
-// ── Tokens do painel (fiéis ao protótipo Claude Design) ──
-const cssLabel: React.CSSProperties = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "#6B7280",
-  marginBottom: 6,
-};
-const cssInput: React.CSSProperties = {
-  width: "100%",
-  height: 42,
-  borderRadius: 11,
-  border: "1px solid #E4E8EC",
-  background: "#FAFBFC",
-  fontSize: 13,
-  color: "#1F2937",
-  padding: "0 13px",
-  outline: "none",
-};
-const cssSection: React.CSSProperties = {
-  marginTop: 8,
-  fontSize: 10,
-  fontWeight: 700,
-  letterSpacing: ".06em",
-  textTransform: "uppercase",
-  color: "#8695A0",
-  paddingTop: 16,
-  borderTop: "1px solid #EEF1F3",
-};
-const cssGrid3: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-  gap: 16,
-};
-const cssBtnOutline: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 8,
-  height: 42,
-  padding: "0 16px",
-  borderRadius: 11,
-  border: "1px solid #E4E8EC",
-  background: "#fff",
-  fontSize: 13,
-  fontWeight: 700,
-  color: "#6B7280",
-  cursor: "pointer",
-};
+import {
+  efeitosNoAppAntigo,
+  regrasDoBanco,
+  validarRegras,
+  type PrecoBase,
+  type RegraJson,
+  type TarifaResumo,
+} from "@/lib/regras-horario";
+import type { AparelhoSemSuporte } from "@/lib/regras-horario-servidor";
+import {
+  RegrasHorarioSecao,
+  comChaves,
+  semChaves,
+} from "@/components/tarifas/regras-horario-secao";
+import { ConfirmarRegrasDialog } from "@/components/tarifas/confirmar-regras-dialog";
+import {
+  COR_TEXTO_2,
+  cssBtnOutline,
+  cssGrid3,
+  cssInput,
+  cssLabel,
+  cssSection,
+} from "@/components/tarifas/estilos";
 
 function Campo({
   label,
@@ -149,7 +123,7 @@ function LinhaToggle({
           <div style={{ fontSize: 13, fontWeight: 700, color: "#1F2937" }}>
             {titulo}
           </div>
-          <div style={{ fontSize: 12, color: "#8695A0", marginTop: 2, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 12, color: COR_TEXTO_2, marginTop: 2, lineHeight: 1.5 }}>
             {descricao}
           </div>
         </div>
@@ -191,6 +165,8 @@ export type TarifaEdicao = {
   diaria_valor?: number | null;
   diaria_horas?: number | null;
   tarifa_atraso_id?: string | null;
+  // db/52 — ausente com a chave desligada (a coluna pode não existir).
+  regras_horario?: unknown;
 };
 
 /**
@@ -202,11 +178,22 @@ export function NovaTarifaForm({
   tipos,
   avulsas,
   tarifa,
+  regrasLiberado = false,
+  aparelhosSemSuporte = [],
+  tarifasDoPatio = [],
+  tiposDoPatio = [],
 }: {
   patioId: string;
   tipos: string[];
   avulsas: AvulsaAtraso[];
   tarifa?: TarifaEdicao;
+  /** Chave REGRAS_HORARIO_LIBERADO (spec req. 13a). Desligada: formulário de sempre. */
+  regrasLiberado?: boolean;
+  /** Aparelhos ativos do pátio sem suporte a regras (req. 12). */
+  aparelhosSemSuporte?: AparelhoSemSuporte[];
+  /** Tarifas ativas do pátio, para os efeitos da confirmação (req. 13). */
+  tarifasDoPatio?: TarifaResumo[];
+  tiposDoPatio?: string[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -234,26 +221,104 @@ export function NovaTarifaForm({
     null,
   );
 
-  /** Lê os valores ATUAIS do formulário (antes de salvar) e abre o simulador. */
-  function simular() {
+  // ── Regras de horário (só avulsa, só com a chave ligada) ──
+  const mostrarRegras = regrasLiberado && !hospede;
+  const [regras, setRegras] = useState<RegraJson[]>(() =>
+    regrasLiberado ? comChaves(regrasDoBanco(tarifa?.regras_horario)) : [],
+  );
+  const errosRegras = useMemo(() => validarRegras(regras), [regras]);
+  const [tentouSalvar, setTentouSalvar] = useState(false);
+  /** Preço base atual (o exemplo dos cartões recalcula enquanto o gestor digita). */
+  const [base, setBase] = useState<TarifaSim>(() => ({
+    tolerancia_minutos: Number(ini("tolerancia_minutos", "10")),
+    fracao_inicial_minutos: Number(ini("fracao_inicial_minutos", "15")),
+    fracao_inicial_valor: Number(ini("fracao_inicial_valor", "5.00")),
+    fracao_adicional_minutos: Number(ini("fracao_adicional_minutos", "15")),
+    fracao_adicional_valor: Number(ini("fracao_adicional_valor", "3.00")),
+    teto_diaria: 0,
+    pernoite_valor: 0,
+    pernoite_hora_inicio: 22,
+    pernoite_hora_fim: 8,
+  }));
+  // Confirmação do req. 13: aberta quando a action pede, até o gestor responder.
+  const [respondida, setRespondida] = useState<Resultado>(null);
+  const confirmando = !!estado?.confirmar && estado !== respondida;
+  // Lido no envio: o estado não renderiza a tempo do requestSubmit().
+  const confirmouRef = useRef(false);
+  const [nomeEnviado, setNomeEnviado] = useState(tarifa?.nome ?? "");
+
+  function mudarRegras(novas: RegraJson[]) {
+    setRegras(novas);
+    if (edicao) setSujo(true);
+  }
+
+  /** Lê o formulário como uma TarifaSim (valores ainda não salvos). */
+  function lerFormulario(): TarifaSim | null {
     const form = formRef.current;
-    if (!form) return;
+    if (!form) return null;
     const fd = new FormData(form);
     const num = (k: string) =>
       Number(String(fd.get(k) ?? "0").replace(",", ".")) || 0;
+    return {
+      tolerancia_minutos: num("tolerancia_minutos"),
+      fracao_inicial_minutos: num("fracao_inicial_minutos"),
+      fracao_inicial_valor: num("fracao_inicial_valor"),
+      fracao_adicional_minutos: num("fracao_adicional_minutos"),
+      fracao_adicional_valor: num("fracao_adicional_valor"),
+      teto_diaria: num("teto_diaria"),
+      pernoite_valor: num("pernoite_valor"),
+      pernoite_hora_inicio: num("pernoite_hora_inicio"),
+      pernoite_hora_fim: num("pernoite_hora_fim"),
+    };
+  }
+
+  function precoBase(): PrecoBase {
+    const t = lerFormulario() ?? base;
+    return {
+      fracao_inicial_minutos: t.fracao_inicial_minutos,
+      fracao_inicial_valor: t.fracao_inicial_valor,
+      fracao_adicional_minutos: t.fracao_adicional_minutos,
+      fracao_adicional_valor: t.fracao_adicional_valor,
+    };
+  }
+
+  /**
+   * Envio pelo onSubmit (e não pelo `action` do form): o React reseta os
+   * campos não controlados depois de uma action de form, e a confirmação
+   * do req. 13 reenviaria os valores de partida em vez dos digitados.
+   */
+  function enviar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (mostrarRegras && errosRegras.length > 0) {
+      setTentouSalvar(true);
+      toast.erro(
+        "Não deu para salvar",
+        `As regras de horário têm ${errosRegras.length} ${errosRegras.length === 1 ? "problema" : "problemas"}. Corrija e salve de novo.`,
+      );
+      document
+        .getElementById("secao-regras-horario")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    const fd = new FormData(e.currentTarget);
+    if (confirmouRef.current) fd.set("confirmou_aparelhos", "1");
+    setNomeEnviado(String(fd.get("nome") || "Padrão"));
+    startTransition(() => agir(fd));
+  }
+
+  /** Lê os valores ATUAIS do formulário (antes de salvar) e abre o simulador. */
+  function simular() {
+    const form = formRef.current;
+    const t = lerFormulario();
+    if (!form || !t) return;
+    if (mostrarRegras && errosRegras.length > 0) {
+      // Com erro, o motor ignoraria a regra e o simulador mostraria outro valor.
+      toast.erro("Corrija as regras de horário", "O simulador usa as regras como estão no formulário.");
+      return;
+    }
     setSimulacao({
-      nome: String(fd.get("nome") || "Nova tarifa (não salva)"),
-      tarifa: {
-        tolerancia_minutos: num("tolerancia_minutos"),
-        fracao_inicial_minutos: num("fracao_inicial_minutos"),
-        fracao_inicial_valor: num("fracao_inicial_valor"),
-        fracao_adicional_minutos: num("fracao_adicional_minutos"),
-        fracao_adicional_valor: num("fracao_adicional_valor"),
-        teto_diaria: num("teto_diaria"),
-        pernoite_valor: num("pernoite_valor"),
-        pernoite_hora_inicio: num("pernoite_hora_inicio"),
-        pernoite_hora_fim: num("pernoite_hora_fim"),
-      },
+      nome: String(new FormData(form).get("nome") || "Nova tarifa (não salva)"),
+      tarifa: mostrarRegras ? { ...t, regras_horario: semChaves(regras) } : t,
     });
   }
 
@@ -264,7 +329,7 @@ export function NovaTarifaForm({
       // (beforeunload e clique em link) não dispara aqui.
       toast.sucesso(edicao ? "Tarifa atualizada!" : "Tarifa criada!", estado.msg);
       router.push(urlLista);
-    } else {
+    } else if (!estado.confirmar) {
       toast.erro("Não deu certo", estado.msg);
     }
   }, [estado, toast, router, urlLista, edicao]);
@@ -314,12 +379,21 @@ export function NovaTarifaForm({
     >
       <form
         ref={formRef}
-        action={agir}
-        onChange={() => edicao && setSujo(true)}
+        onSubmit={enviar}
+        onChange={() => {
+          if (edicao) setSujo(true);
+          if (mostrarRegras) {
+            const t = lerFormulario();
+            if (t) setBase(t);
+          }
+        }}
       >
         <input type="hidden" name="patio_id" value={patioId} />
         <input type="hidden" name="modalidade" value={modalidade} />
         {tarifa && <input type="hidden" name="id" value={tarifa.id} />}
+        {mostrarRegras && (
+          <input type="hidden" name="regras_horario" value={JSON.stringify(semChaves(regras))} />
+        )}
 
         {edicao && (
           <p
@@ -430,7 +504,9 @@ export function NovaTarifaForm({
         {/* ── Preço base: a cobrança por tempo de sempre ── */}
         <div style={cssSection}>Preço base</div>
         <p style={{ margin: "6px 0 0", fontSize: 12, color: "#56655B" }}>
-          Quanto o cliente paga pelo tempo que fica no pátio.
+          {mostrarRegras
+            ? "Vale fora dos horários das regras abaixo. Sem regras, vale sempre."
+            : "Quanto o cliente paga pelo tempo que fica no pátio."}
         </p>
         <div style={{ ...cssGrid3, marginTop: 12 }}>
           <Campo label="Fração inicial (min)">
@@ -482,7 +558,11 @@ export function NovaTarifaForm({
         >
           <LinhaToggle
             titulo="Teto de diária"
-            descricao="Limita quanto o cliente paga no total. Se a soma das frações passar do teto, o app cobra só o valor do teto — bom para quem deixa o carro o dia inteiro."
+            descricao={
+              mostrarRegras
+                ? "Limita quanto o cliente paga no total. Vale sobre o total da estadia, somando todos os trechos (preço base e regras de horário)."
+                : "Limita quanto o cliente paga no total. Se a soma das frações passar do teto, o app cobra só o valor do teto — bom para quem deixa o carro o dia inteiro."
+            }
             ligado={comTeto}
             aoAlternar={() => {
               setComTeto((v) => !v);
@@ -502,7 +582,11 @@ export function NovaTarifaForm({
 
           <LinhaToggle
             titulo="Pernoite"
-            descricao="Valor fixo para quem atravessa a madrugada no pátio. Se o veículo estiver dentro na janela definida (ex.: 22h às 8h do dia seguinte), o app cobra este valor no lugar da cobrança por tempo."
+            descricao={
+              mostrarRegras
+                ? "Valor fixo para quem atravessa a madrugada no pátio. Vale antes das regras de horário: quem fica no pátio durante toda a janela (ex.: 22h às 8h do dia seguinte, horário de Brasília) paga o pernoite, e as regras não entram."
+                : "Valor fixo para quem atravessa a madrugada no pátio. Se o veículo estiver dentro na janela definida (ex.: 22h às 8h do dia seguinte), o app cobra este valor no lugar da cobrança por tempo."
+            }
             ligado={comPernoite}
             aoAlternar={() => {
               setComPernoite((v) => !v);
@@ -552,6 +636,19 @@ export function NovaTarifaForm({
             </>
           )}
         </div>
+
+        {mostrarRegras && (
+          <div id="secao-regras-horario" style={{ marginTop: 18, scrollMarginTop: 16 }}>
+            <RegrasHorarioSecao
+              regras={regras}
+              erros={errosRegras}
+              aoMudar={mudarRegras}
+              base={base}
+              precoBase={precoBase}
+              tentouSalvar={tentouSalvar}
+            />
+          </div>
+        )}
         </>)}
 
         {/* ── Ações ── */}
@@ -607,6 +704,29 @@ export function NovaTarifaForm({
           </button>
         </div>
       </form>
+
+      <AnimatePresence>
+        {confirmando && (
+          <ConfirmarRegrasDialog
+            aparelhos={aparelhosSemSuporte}
+            nomeTabela={nomeEnviado || "Padrão"}
+            efeitos={efeitosNoAppAntigo(
+              tarifasDoPatio,
+              { id: tarifa?.id ?? "", tipo_veiculo: tipo },
+              tiposDoPatio.length > 0 ? tiposDoPatio : tipos,
+            )}
+            aoVoltar={() => {
+              confirmouRef.current = false;
+              setRespondida(estado);
+            }}
+            aoConfirmar={() => {
+              confirmouRef.current = true;
+              setRespondida(estado);
+              formRef.current?.requestSubmit();
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {simulacao && (

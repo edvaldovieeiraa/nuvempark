@@ -7,6 +7,11 @@ import {
   type TarifaEdicao,
 } from "@/components/tarifas/nova-tarifa-form";
 import { SemPatio } from "@/components/sem-patio";
+import {
+  aparelhosSemSuporte,
+  regrasHorarioLiberado,
+  tarifasResumoDoPatio,
+} from "@/lib/regras-horario-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +92,19 @@ export default async function EditarTarifaPage({
     diaria_valor: tarifa.diaria_valor == null ? null : n(tarifa.diaria_valor),
     diaria_horas: tarifa.diaria_horas == null ? null : n(tarifa.diaria_horas),
     tarifa_atraso_id: (tarifa.tarifa_atraso_id as string | null | undefined) ?? null,
+    // select("*"): presente só depois da db/52. Com a chave desligada não vai ao formulário.
+    ...(regrasHorarioLiberado() ? { regras_horario: tarifa.regras_horario ?? [] } : {}),
   };
+
+  // Regras de horário (spec req. 13a): com a chave desligada nada aqui toca
+  // `regras_horario` — a coluna pode ainda não existir no banco.
+  const regrasLiberado = regrasHorarioLiberado();
+  const [semSuporte, tarifasDoPatio] = regrasLiberado
+    ? await Promise.all([
+        aparelhosSemSuporte(supabase, patioId),
+        tarifasResumoDoPatio(supabase, patioId),
+      ])
+    : [[], []];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -124,6 +141,10 @@ export default async function EditarTarifaPage({
         tipos={tipos}
         avulsas={avulsas}
         tarifa={edicao}
+        regrasLiberado={regrasLiberado}
+        aparelhosSemSuporte={semSuporte}
+        tarifasDoPatio={tarifasDoPatio}
+        tiposDoPatio={tipos}
       />
     </div>
   );
