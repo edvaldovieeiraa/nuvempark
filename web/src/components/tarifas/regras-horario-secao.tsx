@@ -77,6 +77,7 @@ export function RegrasHorarioSecao({
   }
 
   function adicionar() {
+    setDesfazer(null);
     const nova = comChaves([regraDePartida(regras, precoBase(), crypto.randomUUID())])[0]!;
     aoMudar([...regras, nova]);
     setAbertos((a) => [...a, nova.id]);
@@ -169,7 +170,12 @@ export function RegrasHorarioSecao({
               aoAlternar={() =>
                 setAbertos((a) => (a.includes(r.id) ? a.filter((x) => x !== r.id) : [...a, r.id]))
               }
-              aoMudar={(nova) => aoMudar(regras.map((x, j) => (j === i ? nova : x)))}
+              aoMudar={(nova) => {
+                // Editou depois de remover: o "Desfazer" voltaria a lista antiga
+                // e apagaria esta edição. Some o aviso.
+                setDesfazer(null);
+                aoMudar(regras.map((x, j) => (j === i ? nova : x)));
+              }}
               aoRemover={() => {
                 avisarRemocao(`Regra ${r.nome.trim() || "sem nome"} removida`);
                 aoMudar(regras.filter((_, j) => j !== i));

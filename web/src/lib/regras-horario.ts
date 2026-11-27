@@ -83,6 +83,12 @@ export const DIAS_LONGOS = [
 ] as const;
 
 const DIA_MIN = 24 * 60;
+
+/** Limites de sanidade (o servidor recusa acima disso). */
+export const MAX_REGRAS = 20;
+export const MAX_DEGRAUS = 10;
+const MAX_VALOR = 100_000;
+const MAX_ATE_MINUTOS = 30 * DIA_MIN;
 const SEMANA_MIN = 7 * DIA_MIN;
 
 // ── horários ────────────────────────────────────────────────────────────────
@@ -103,7 +109,9 @@ export function hhmm(minutos: number): string {
 }
 
 export function diaInteiro(r: RegraJson): boolean {
-  return r.hora_inicio === r.hora_fim;
+  // Em minutos, como o motor: "24:00" e "00:00" são o mesmo instante.
+  const i = minutosDe(r.hora_inicio);
+  return i !== null && i === minutosDe(r.hora_fim);
 }
 
 export function viraODia(r: RegraJson): boolean {
@@ -168,7 +176,7 @@ export function normalizarRegra(r: RegraJson): RegraJson {
   return {
     id: r.id,
     nome: r.nome.trim(),
-    dias: [...new Set(r.dias)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b),
+    dias: [...new Set(r.dias)].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort((a, b) => a - b),
     hora_inicio: r.hora_inicio,
     hora_fim: r.hora_fim,
     cobrar_do_inicio: r.cobrar_do_inicio === true,
@@ -196,6 +204,9 @@ function errosDaRegra(r: RegraJson): ErroRegra[] {
     e("horario", "Informe o horário de início e de fim (HH:MM).");
   }
 
+  if (r.degraus.length > MAX_DEGRAUS) {
+    e("degraus", `Use no máximo ${MAX_DEGRAUS} preços por regra.`);
+  }
   if (r.degraus.length === 0) {
     e("degraus", "A regra precisa de pelo menos um preço (\"até N minutos, cobrar R$ V\").");
   }
@@ -208,11 +219,11 @@ function errosDaRegra(r: RegraJson): ErroRegra[] {
   for (const d of ordenados) {
     const ate = Number(d.ate_minutos);
     const valor = Number(d.valor);
-    if (!Number.isInteger(ate) || ate <= 0) {
-      e("degraus", "O tempo do degrau tem de ser maior que zero.", d.i);
+    if (!Number.isInteger(ate) || ate <= 0 || ate > MAX_ATE_MINUTOS) {
+      e("degraus", "O tempo do degrau tem de ser maior que zero (até 30 dias).", d.i);
       continue;
     }
-    if (!Number.isFinite(valor) || valor < 0) {
+    if (!Number.isFinite(valor) || valor < 0 || valor > MAX_VALOR) {
       e("degraus", "Informe um valor de R$ 0,00 para cima.", d.i);
       continue;
     }
@@ -233,7 +244,7 @@ function errosDaRegra(r: RegraJson): ErroRegra[] {
 
   const adValor = Number(r.adicional_valor);
   const adMin = Number(r.adicional_minutos);
-  if (!Number.isFinite(adValor) || adValor < 0) {
+  if (!Number.isFinite(adValor) || adValor < 0 || adValor > MAX_VALOR) {
     e("adicional", "Informe um valor adicional de R$ 0,00 para cima.");
   } else if (adValor > 0 && (!Number.isInteger(adMin) || adMin <= 0)) {
     e("adicional", "Diga a cada quantos minutos o adicional é cobrado.");
@@ -247,6 +258,21 @@ function errosDaRegra(r: RegraJson): ErroRegra[] {
  */
 export function validarRegras(regras: RegraJson[]): ErroRegra[] {
   const erros = regras.flatMap(errosDaRegra);
+  if (regras.length > MAX_REGRAS) {
+    erros.push({
+      regraId: regras[MAX_REGRAS]!.id,
+      campo: "nome",
+      mensagem: `Use no máximo ${MAX_REGRAS} regras por tabela.`,
+    });
+  }
+  // Ids repetidos deixariam erros e cores ambíguos (só vem de envio forjado).
+  const ids = new Set<string>();
+  for (const r of regras) {
+    if (ids.has(r.id)) {
+      erros.push({ regraId: r.id, campo: "nome", mensagem: "Regra repetida: recarregue a página." });
+    }
+    ids.add(r.id);
+  }
   for (let i = 0; i < regras.length; i++) {
     for (let j = i + 1; j < regras.length; j++) {
       const a = regras[i]!;

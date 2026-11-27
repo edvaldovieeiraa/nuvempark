@@ -410,3 +410,18 @@ describe('simulador', () => {
     expect(c[2]!.entrada.toISOString()).toBe('2026-11-28T13:00:00.000Z');
   });
 });
+
+describe('validação do servidor (revisão)', () => {
+  it('dia fracionado é descartado na normalização', () => {
+    expect(normalizarRegra({ ...regra(), dias: [1.5, 2] }).dias).toEqual([2]);
+  });
+  it('ids repetidos e excesso de regras/degraus são recusados', () => {
+    expect(validarRegras([regra(), regra({ dias: [6] })]).some((e) => e.mensagem.includes('repetida'))).toBe(true);
+    const muitos = Array.from({ length: 11 }, (_, i) => ({ ate_minutos: (i + 1) * 10, valor: i + 1 }));
+    expect(validarRegras([regra({ degraus: muitos })]).some((e) => e.campo === 'degraus')).toBe(true);
+    expect(validarRegras([regra({ degraus: [{ ate_minutos: 60, valor: 1e9 }] })])).toHaveLength(1);
+  });
+  it('"dia todo" compara minutos: 00:00–24:00 é o dia inteiro', () => {
+    expect(resumoRegra(regra({ hora_inicio: '00:00', hora_fim: '24:00' }))).toContain('o dia todo');
+  });
+});

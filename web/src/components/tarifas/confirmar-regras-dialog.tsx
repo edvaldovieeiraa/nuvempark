@@ -68,14 +68,43 @@ export function ConfirmarRegrasDialog({
   aoConfirmar: () => void;
 }) {
   const voltarRef = useRef<HTMLButtonElement>(null);
+  const caixaRef = useRef<HTMLDivElement>(null);
+  // `aoVoltar` muda a cada render do formulário: guardado num ref, o efeito
+  // roda só ao abrir e não puxa o foco de volta para "Voltar sem salvar".
+  const aoVoltarRef = useRef(aoVoltar);
   useEffect(() => {
+    aoVoltarRef.current = aoVoltar;
+  });
+  useEffect(() => {
+    const quemAbriu = document.activeElement as HTMLElement | null;
     voltarRef.current?.focus();
     const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") aoVoltar();
+      if (e.key === "Escape") {
+        aoVoltarRef.current();
+        return;
+      }
+      // Foco preso no diálogo (Tab e Shift+Tab dão a volta).
+      if (e.key !== "Tab" || !caixaRef.current) return;
+      const focaveis = caixaRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focaveis.length === 0) return;
+      const primeiro = focaveis[0]!;
+      const ultimo = focaveis[focaveis.length - 1]!;
+      if (e.shiftKey && document.activeElement === primeiro) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primeiro.focus();
+      }
     };
     document.addEventListener("keydown", tecla);
-    return () => document.removeEventListener("keydown", tecla);
-  }, [aoVoltar]);
+    return () => {
+      document.removeEventListener("keydown", tecla);
+      quemAbriu?.focus?.();
+    };
+  }, []);
 
   const n = aparelhos.length;
   const frases = frasesDosEfeitos(nomeTabela, efeitos);
@@ -90,6 +119,7 @@ export function ConfirmarRegrasDialog({
       onClick={aoVoltar}
     >
       <motion.div
+        ref={caixaRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirmar-regras-titulo"
