@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buracosCurtos,
+  choquesDoMapa,
+  cenariosDoSimulador,
+  deInputBrasilia,
+  exemploDaRegra,
+  explicarTrecho,
+  momentoNaSemana,
+  paraInputBrasilia,
+  regrasDoBanco,
+  regrasListradas,
   efeitosNoAppAntigo,
   faixasDoMapa,
   indiceCorRegra,
@@ -278,5 +287,126 @@ describe('cor da regra', () => {
   it('sai do id, igual ao app (hash ×31)', () => {
     expect(indiceCorRegra('a')).toBe(97 % 6);
     expect(indiceCorRegra('r-com')).toBe(indiceCorRegra('r-com'));
+  });
+});
+
+describe('regrasDoBanco (lista, cartões e simulador)', () => {
+  it('aceita lista, texto JSON ou nada; números em texto viram número', () => {
+    expect(regrasDoBanco(null)).toEqual([]);
+    expect(regrasDoBanco('')).toEqual([]);
+    expect(regrasDoBanco('não é json')).toEqual([]);
+    expect(regrasDoBanco({ id: 'x' })).toEqual([]);
+    const [r] = regrasDoBanco(JSON.stringify([regra({ adicional_valor: '5' as unknown as number })]));
+    expect(r!.adicional_valor).toBe(5);
+    expect(r!.degraus).toEqual([
+      { ate_minutos: 60, valor: 10 },
+      { ate_minutos: 120, valor: 15 },
+    ]);
+  });
+
+  it('item que não é objeto ou sem id some; o resto fica', () => {
+    const lidas = regrasDoBanco([null, 3, { nome: 'Sem id' }, regra({ id: 'ok' })]);
+    expect(lidas.map((r) => r.id)).toEqual(['ok']);
+  });
+
+  it('campo ausente ganha um valor neutro (sem quebrar o cartão)', () => {
+    const [r] = regrasDoBanco([{ id: 'a' }]);
+    expect(r).toMatchObject({ id: 'a', nome: '', dias: [], degraus: [], cobrar_do_inicio: false });
+  });
+});
+
+describe('mapa: choques e cores repetidas', () => {
+  it('o choque aparece nos dias e horários em que as duas regras valem', () => {
+    const almoco = regra({ id: 'alm', nome: 'Almoço', hora_inicio: '11:00', hora_fim: '14:00' });
+    const ch = choquesDoMapa([regra(), almoco]);
+    expect(ch[1]).toEqual([{ inicio: 11 * 60, fim: 14 * 60 }]);
+    expect(ch[6]).toEqual([]);
+  });
+
+  it('choque que vira o dia é cortado em cada dia', () => {
+    const a = regra({ id: 'a', dias: [5], hora_inicio: '22:00', hora_fim: '06:00' });
+    const b = regra({ id: 'b', dias: [5, 6], hora_inicio: '23:00', hora_fim: '02:00' });
+    const ch = choquesDoMapa([a, b]);
+    expect(ch[5]).toEqual([{ inicio: 23 * 60, fim: 1440 }]);
+    expect(ch[6]).toEqual([{ inicio: 0, fim: 2 * 60 }]);
+    expect(ch[7]).toEqual([]);
+  });
+
+  it('sem choque: todos os dias vazios', () => {
+    const ch = choquesDoMapa([regra()]);
+    expect(Object.values(ch).every((l) => l.length === 0)).toBe(true);
+  });
+
+  it('a segunda regra com a mesma cor de uma anterior é listrada', () => {
+    // 6 cores: 7 regras repetem pelo menos uma.
+    const sete = Array.from({ length: 7 }, (_, i) => regra({ id: `id-${i}` }));
+    const listradas = regrasListradas(sete);
+    expect(listradas.size).toBeGreaterThanOrEqual(1);
+    expect(listradas.has('id-0')).toBe(false);
+    expect(regrasListradas([regra({ id: 'a' })]).size).toBe(0);
+  });
+});
+
+describe('exemplo do cartão (estadia que passa do fim da regra)', () => {
+  it('Comercial 08–18: entra 17:00 e sai 20:00 no primeiro dia', () => {
+    const ex = exemploDaRegra(regra());
+    expect(ex).toEqual({ dia: 1, entrada: 17 * 60, saida: 20 * 60 });
+  });
+
+  it('regra curta: entra no início dela', () => {
+    const ex = exemploDaRegra(regra({ hora_inicio: '12:00', hora_fim: '12:30' }));
+    expect(ex).toEqual({ dia: 1, entrada: 12 * 60, saida: 14 * 60 + 30 });
+  });
+
+  it('vira o dia: o fim é no dia seguinte', () => {
+    const ex = exemploDaRegra(regra({ dias: [5], hora_inicio: '22:00', hora_fim: '06:00' }));
+    expect(ex).toEqual({ dia: 5, entrada: 5 * 1440 + 5 * 60, saida: 5 * 1440 + 8 * 60 });
+  });
+
+  it('o dia todo: passa da meia-noite do último dia seguido', () => {
+    const ex = exemploDaRegra(regra({ dias: [6, 7], hora_inicio: '00:00', hora_fim: '00:00' }));
+    expect(ex).toEqual({ dia: 7, entrada: 7 * 1440 - 60, saida: 7 * 1440 + 120 });
+  });
+
+  it('o dia todo, todos os dias: não há fim para atravessar', () => {
+    expect(exemploDaRegra(regra({ dias: [1, 2, 3, 4, 5, 6, 7], hora_inicio: '00:00', hora_fim: '00:00' }))).toBeNull();
+    expect(exemploDaRegra(regra({ dias: [] }))).toBeNull();
+  });
+
+  it('momentoNaSemana é relógio de Brasília (UTC−3)', () => {
+    expect(momentoNaSemana(17 * 60).toISOString()).toBe('2024-01-01T20:00:00.000Z');
+    // Segunda 2024-01-01 é dia ISO 1.
+    expect(momentoNaSemana(6 * 1440, new Date('2024-01-08T03:00:00Z')).toISOString()).toBe('2024-01-14T03:00:00.000Z');
+  });
+});
+
+describe('simulador', () => {
+  it('datetime-local é lido e escrito no horário de Brasília', () => {
+    const d = deInputBrasilia('2026-11-27T17:30');
+    expect(d?.toISOString()).toBe('2026-11-27T20:30:00.000Z');
+    expect(paraInputBrasilia(new Date('2026-11-27T20:30:00Z'))).toBe('2026-11-27T17:30');
+    expect(deInputBrasilia('')).toBeNull();
+  });
+
+  it('explica o preço de um trecho', () => {
+    const degraus = [
+      { ate_minutos: 60, valor: 10 },
+      { ate_minutos: 120, valor: 15 },
+    ];
+    expect(explicarTrecho(70, degraus, 30, 5)).toBe('1h10: degrau "até 2h"');
+    expect(explicarTrecho(150, degraus, 30, 5)).toMatch(/^2h30: 2h por R\$\s15,00 \+ 1 × R\$\s5,00$/);
+    expect(explicarTrecho(300, degraus, 30, 0)).toMatch(/^5h: último degrau \(até 2h\), depois não cobra mais$/);
+    // preço base: um degrau só
+    expect(explicarTrecho(30, [{ ate_minutos: 15, valor: 5 }], 15, 3)).toMatch(/^30 min: 15 min por R\$\s5,00 \+ 1 × R\$\s3,00$/);
+  });
+
+  it('cenários só com regras, na semana de hoje (segunda como base)', () => {
+    expect(cenariosDoSimulador([], new Date('2026-11-27T15:00:00Z'))).toEqual([]);
+    const c = cenariosDoSimulador([regra()], new Date('2026-11-27T15:00:00Z'));
+    expect(c.map((x) => x.rotulo)).toEqual(['Virada das 18h', 'Madrugada', 'Sábado', 'Dia inteiro']);
+    // 27/11/2026 é sexta: a segunda da semana é 23/11.
+    expect(c[0]!.entrada.toISOString()).toBe('2026-11-23T20:00:00.000Z');
+    expect(c[0]!.saida.toISOString()).toBe('2026-11-23T23:00:00.000Z');
+    expect(c[2]!.entrada.toISOString()).toBe('2026-11-28T13:00:00.000Z');
   });
 });

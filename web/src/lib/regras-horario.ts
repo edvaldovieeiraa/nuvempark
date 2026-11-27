@@ -497,3 +497,202 @@ export function efeitosNoAppAntigo(
     hospedes: tarifas.filter((t) => t.modalidade === "hospede" && t.tarifa_atraso_id === alvo.id),
   };
 }
+
+// ── leitura do banco ────────────────────────────────────────────────────────
+
+/**
+ * A coluna `regras_horario` como o editor e a lista usam (lista, texto JSON ou
+ * nulo). Diferente do `regrasDoJson` do motor, não descarta a regra por um
+ * campo estranho: o cartão precisa mostrar o que está salvo. Item que não é
+ * objeto, ou sem `id`, some.
+ */
+export function regrasDoBanco(raw: unknown): RegraJson[] {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    if (v.trim() === "") return [];
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(v)) return [];
+  const out: RegraJson[] = [];
+  for (const item of v) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const m = item as Record<string, unknown>;
+    const id = typeof m.id === "string" || typeof m.id === "number" ? String(m.id) : "";
+    if (!id) continue;
+    const degraus = Array.isArray(m.degraus) ? m.degraus : [];
+    out.push({
+      id,
+      nome: typeof m.nome === "string" ? m.nome : "",
+      dias: Array.isArray(m.dias) ? m.dias.map(Number).filter((d) => Number.isInteger(d)) : [],
+      hora_inicio: typeof m.hora_inicio === "string" ? m.hora_inicio : "",
+      hora_fim: typeof m.hora_fim === "string" ? m.hora_fim : "",
+      cobrar_do_inicio: m.cobrar_do_inicio === true,
+      degraus: degraus
+        .filter((d): d is Record<string, unknown> => d !== null && typeof d === "object")
+        .map((d) => ({ ate_minutos: Number(d.ate_minutos), valor: Number(d.valor) })),
+      adicional_minutos: Number(m.adicional_minutos ?? 60),
+      adicional_valor: Number(m.adicional_valor ?? 0),
+      ...(typeof m.requer === "number" ? { requer: m.requer } : {}),
+    });
+  }
+  return out;
+}
+
+// ── mapa: choques e cores repetidas ────────────────────────────────────────
+
+/** Trechos de cada dia (1–7) em que duas regras valem ao mesmo tempo (hachurados no mapa). */
+export function choquesDoMapa(regras: RegraJson[]): Record<number, Array<{ inicio: number; fim: number }>> {
+  const trechos: Array<[number, number]> = [];
+  for (let i = 0; i < regras.length; i++) {
+    for (let j = i + 1; j < regras.length; j++) {
+      for (const [a0, a1] of intervalosNaSemana(regras[i]!)) {
+        for (const [b0, b1] of intervalosNaSemana(regras[j]!)) {
+          const x = Math.max(a0, b0);
+          const y = Math.min(a1, b1);
+          if (x < y) trechos.push([x, y]);
+        }
+      }
+    }
+  }
+  const out: Record<number, Array<{ inicio: number; fim: number }>> = {};
+  for (let d = 1; d <= 7; d++) {
+    const ini = (d - 1) * DIA_MIN;
+    const fim = d * DIA_MIN;
+    const doDia = trechos
+      .map(([a, b]) => [Math.max(a, ini) - ini, Math.min(b, fim) - ini] as const)
+      .filter(([a, b]) => a < b)
+      .sort((x, y) => x[0] - y[0]);
+    const juntos: Array<{ inicio: number; fim: number }> = [];
+    for (const [a, b] of doDia) {
+      const ultimo = juntos[juntos.length - 1];
+      if (ultimo && a <= ultimo.fim) ultimo.fim = Math.max(ultimo.fim, b);
+      else juntos.push({ inicio: a, fim: b });
+    }
+    out[d] = juntos;
+  }
+  return out;
+}
+
+/**
+ * Regras que repetem a cor de uma regra anterior da lista (mais de 6 regras,
+ * ou dois ids que caem na mesma cor): o mapa e a legenda as mostram listradas.
+ */
+export function regrasListradas(regras: RegraJson[]): Set<string> {
+  const vistas = new Set<string>();
+  const out = new Set<string>();
+  for (const r of regras) {
+    const c = corRegra(r.id);
+    if (vistas.has(c)) out.add(r.id);
+    vistas.add(c);
+  }
+  return out;
+}
+
+// ── exemplos e cenários (relógio de Brasília, UTC−3 fixo) ──────────────────
+
+/** Segunda-feira 2024-01-01 00:00 em Brasília: a semana de referência dos exemplos. */
+const SEGUNDA_REFERENCIA = new Date("2024-01-01T03:00:00Z");
+
+/** Minutos desde a segunda 00:00 (Brasília) da semana de `segunda` → instante. */
+export function momentoNaSemana(minutos: number, segunda: Date = SEGUNDA_REFERENCIA): Date {
+  return new Date(segunda.getTime() + minutos * 60_000);
+}
+
+/**
+ * Estadia do exemplo do cartão: passa do fim da regra (entra até 1h antes do
+ * fim e sai 2h depois), no primeiro dia em que o fim é de verdade o fim (uma
+ * regra "o dia todo" em dias seguidos só acaba no último). Em minutos desde
+ * segunda 00:00. null = a regra não tem fim (o dia todo, todos os dias).
+ */
+export function exemploDaRegra(r: RegraJson): { dia: number; entrada: number; saida: number } | null {
+  const dias = [...new Set(r.dias)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
+  const ini = minutosDe(r.hora_inicio);
+  const fim = minutosDe(r.hora_fim);
+  if (dias.length === 0 || ini === null || fim === null) return null;
+  if (ini === fim) {
+    const dia = dias.find((d) => !dias.includes((d % 7) + 1));
+    if (dia === undefined) return null;
+    const ate = dia * DIA_MIN + ini;
+    return { dia, entrada: ate - 60, saida: ate + 120 };
+  }
+  const dia = dias[0]!;
+  const dur = (fim - ini + DIA_MIN) % DIA_MIN;
+  const ate = (dia - 1) * DIA_MIN + ini + dur;
+  return { dia, entrada: ate - Math.min(60, dur), saida: ate + 120 };
+}
+
+/** "2026-11-27T17:30" (campo datetime-local, lido como Brasília) → instante. */
+export function deInputBrasilia(valor: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(valor)) return null;
+  const d = new Date(`${valor}:00-03:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Instante → valor do campo datetime-local no horário de Brasília. */
+export function paraInputBrasilia(d: Date): string {
+  return new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(0, 16);
+}
+
+/** Segunda 00:00 (Brasília) da semana de `agora`. */
+function segundaDaSemana(agora: Date): Date {
+  const brasilia = agora.getTime() - 3 * 3_600_000;
+  const meiaNoite = Math.floor(brasilia / 86_400_000) * 86_400_000;
+  const diaIso = ((new Date(meiaNoite).getUTCDay() + 6) % 7) + 1;
+  return new Date(meiaNoite - (diaIso - 1) * 86_400_000 + 3 * 3_600_000);
+}
+
+export type CenarioSimulador = { rotulo: string; entrada: Date; saida: Date };
+
+/** Botões de cenário do simulador (só com regras), na semana de `agora`. */
+export function cenariosDoSimulador(regras: RegraJson[], agora: Date): CenarioSimulador[] {
+  if (regras.length === 0) return [];
+  const seg = segundaDaSemana(agora);
+  const em = (minutos: number) => momentoNaSemana(minutos, seg);
+  const out: CenarioSimulador[] = [];
+  for (const r of regras) {
+    const ex = exemploDaRegra(r);
+    if (!ex) continue;
+    const fim = minutosDe(r.hora_fim) ?? 0;
+    const rotulo = diaInteiro(r)
+      ? "Virada da meia-noite"
+      : fim % 60 === 0
+        ? `Virada das ${fim / 60}h`
+        : `Virada das ${hhmm(fim)}`;
+    out.push({ rotulo, entrada: em(ex.entrada), saida: em(ex.saida) });
+    break;
+  }
+  // Madrugada: segunda 23:00 → terça 06:00. Sábado: 10:00 → 15:00.
+  // Dia inteiro: quarta 08:00 → quinta 08:00.
+  out.push({ rotulo: "Madrugada", entrada: em(23 * 60), saida: em(DIA_MIN + 6 * 60) });
+  out.push({ rotulo: "Sábado", entrada: em(5 * DIA_MIN + 10 * 60), saida: em(5 * DIA_MIN + 15 * 60) });
+  out.push({ rotulo: "Dia inteiro", entrada: em(2 * DIA_MIN + 8 * 60), saida: em(3 * DIA_MIN + 8 * 60) });
+  return out;
+}
+
+/** Como o preço de um trecho saiu: '1h10: degrau "até 2h"', '2h30: 2h por R$ 15,00 + 1 × R$ 5,00'. */
+export function explicarTrecho(
+  minutos: number,
+  degraus: DegrauJson[],
+  adicionalMinutos: number,
+  adicionalValor: number,
+): string {
+  const ordenados = [...degraus].sort((a, b) => a.ate_minutos - b.ate_minutos);
+  const tempo = duracao(minutos);
+  const ultimo = ordenados[ordenados.length - 1];
+  if (!ultimo) return tempo;
+  const d = ordenados.find((x) => minutos <= x.ate_minutos);
+  if (d) {
+    return ordenados.length === 1
+      ? `${tempo}: até ${duracao(d.ate_minutos)} por ${brl(d.valor)}`
+      : `${tempo}: degrau "até ${duracao(d.ate_minutos)}"`;
+  }
+  if (adicionalValor > 0 && adicionalMinutos > 0) {
+    const k = Math.ceil((minutos - ultimo.ate_minutos) / adicionalMinutos);
+    return `${tempo}: ${duracao(ultimo.ate_minutos)} por ${brl(ultimo.valor)} + ${k} × ${brl(adicionalValor)}`;
+  }
+  return `${tempo}: último degrau (até ${duracao(ultimo.ate_minutos)}), depois não cobra mais`;
+}

@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { TarifaResumo } from "./regras-horario";
 
 /**
  * Chave do servidor que libera o editor de regras de horário (spec req. 13a).
@@ -52,4 +53,24 @@ export async function aparelhosSemSuporte(
       ultimoAcesso: (d.ultimo_acesso as string | null) ?? null,
     };
   });
+}
+
+/**
+ * Tarifas ativas do pátio no formato da confirmação do req. 13. Só com a
+ * chave ligada: seleciona `regras_horario` (db/52). Erro → lista vazia.
+ */
+export async function tarifasResumoDoPatio(
+  sb: SupabaseClient,
+  patioId: string,
+): Promise<TarifaResumo[]> {
+  const { data, error } = await sb
+    .from("tarifas")
+    .select(
+      "id, nome, tipo_veiculo, modalidade, ordem, visivel_operador, vigencia_inicio, vigencia_fim, tarifa_atraso_id, regras_horario",
+    )
+    .eq("patio_id", patioId)
+    .eq("ativo", true)
+    .order("ordem");
+  if (error || !data) return [];
+  return data as TarifaResumo[];
 }
