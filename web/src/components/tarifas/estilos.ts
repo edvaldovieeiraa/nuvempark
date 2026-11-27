@@ -39,8 +39,9 @@ export const cssSection: CSSProperties = {
   borderTop: "1px solid #EEF1F3",
 };
 export const cssGrid3: CSSProperties = {
+  // Colunas pela classe "grid-cols-1 sm:grid-cols-3": no celular os campos
+  // empilham (o modal antigo de edição fazia isso).
   display: "grid",
-  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
   gap: 16,
 };
 export const cssBtnOutline: CSSProperties = {
