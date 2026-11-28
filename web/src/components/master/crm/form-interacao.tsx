@@ -118,7 +118,11 @@ export function FormInteracao({
     const novos: PrintColado[] = [];
     try {
       for (const f of arquivos.slice(0, aceitos)) {
-        const r = await reduzirPrint(f);
+        // Um decodificador travado não pode prender o painel ("Espere o envio…").
+        const r = await Promise.race([
+          reduzirPrint(f),
+          new Promise<{ erro: "ilegivel" }>((ok) => setTimeout(() => ok({ erro: "ilegivel" }), 15000)),
+        ]);
         if ("erro" in r) {
           falha = MSG_REDUCAO[r.erro];
           continue;
