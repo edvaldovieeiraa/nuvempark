@@ -123,7 +123,7 @@ export function VisualizadorPrint({
       aria-modal="true"
       aria-labelledby="titulo-visualizador"
       onKeyDown={aoTeclar}
-      className="fixed inset-0 z-[90] flex flex-col bg-noite/[0.92] text-white"
+      className="fixed inset-0 z-[90] flex flex-col bg-noite text-white"
     >
       <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 h-16 shrink-0 pt-[env(safe-area-inset-top)]">
         <div className="flex-1 min-w-0">
