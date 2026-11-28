@@ -11,10 +11,12 @@ export type PrintColado = { id: string; blob: Blob; url: string; largura: number
  * item 16). Ficam dentro da borda do campo, com o "×" no canto de dentro.
  */
 export function PrintsNota({
+  id,
   prints,
   bloqueado,
   onRemover,
 }: {
+  id: string;
   prints: PrintColado[];
   bloqueado: boolean;
   onRemover: (id: string) => void;
@@ -22,7 +24,7 @@ export function PrintsNota({
   if (prints.length === 0) return null;
   return (
     <div className="flex flex-wrap items-end gap-2 px-2.5 pb-2.5">
-      <ul className="flex flex-wrap gap-2" aria-label="Prints da nota">
+      <ul id={id} className="flex flex-wrap gap-2" aria-label="Prints da nota">
         {prints.map((p, i) => (
           <li key={p.id} className="relative w-16 h-[84px] rounded-lg overflow-hidden border border-borda bg-fundo">
             {/* eslint-disable-next-line @next/next/no-img-element -- blob: local, sem otimização */}

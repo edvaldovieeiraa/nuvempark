@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, ExternalLink, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, ImageOff, RefreshCw, Trash2, X } from "lucide-react";
 import { removerAnexoCrm } from "@/app/master/(console)/crm/actions";
 import type { AnexoCrm } from "@/lib/crm/tipos";
 import { useToast } from "@/components/ui/toast";
@@ -24,6 +24,11 @@ function tamanho(bytes: number): string {
  * Esc e Tab são tratados aqui (preventDefault + stopPropagation), senão o Esc
  * subiria pela árvore do React até a Folha e fecharia o painel inteiro. O foco
  * entra no Fechar; setas ← → passam entre os prints da nota.
+ *
+ * Enquanto está aberto, o resto do <body> fica `inert` (como a Folha faz).
+ * Isso também desliga o "Esc fora" da Folha, que olha se a raiz dela está
+ * inerte: sem isso, um clique na imagem tirava o foco do diálogo e o Esc
+ * seguinte fechava o painel por baixo.
  */
 export function VisualizadorPrint({
   anexos,
@@ -32,6 +37,7 @@ export function VisualizadorPrint({
   detalhe,
   podeRemover,
   onRemovido,
+  onRecarregar,
   onFechar,
 }: {
   anexos: AnexoCrm[];
@@ -42,6 +48,8 @@ export function VisualizadorPrint({
   detalhe: string;
   podeRemover: boolean;
   onRemovido: (anexoId: string) => void;
+  /** Link vencido ou que não veio: fecha e assina os links de novo. */
+  onRecarregar: () => void;
   /** `foco`: o índice para onde o foco deve voltar na linha do tempo. */
   onFechar: (foco: number | null) => void;
 }) {
@@ -51,11 +59,38 @@ export function VisualizadorPrint({
   const [removendo, comecar] = useTransition();
   const raizRef = useRef<HTMLDivElement>(null);
   const fecharRef = useRef<HTMLButtonElement>(null);
-  const removerRef = useRef<HTMLButtonElement>(null);
+  const [quebrados, setQuebrados] = useState<ReadonlySet<string>>(new Set());
   const atual = anexos[i];
+  const semImagem = !!atual && (!atual.url || quebrados.has(atual.id));
+
+  // Para o Esc de fora (listener no document) ler o estado de agora.
+  const vivoRef = useRef({ i, confirmando, onFechar });
+  useEffect(() => {
+    vivoRef.current = { i, confirmando, onFechar };
+  });
 
   useEffect(() => {
+    const raiz = raizRef.current;
     fecharRef.current?.focus({ preventScroll: true });
+    if (!raiz) return;
+    const mudados: HTMLElement[] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (el === raiz || !(el instanceof HTMLElement) || el.inert) continue;
+      el.inert = true;
+      mudados.push(el);
+    }
+    // Rede de segurança: foco caiu no <body> (botão sumiu ou ficou desabilitado).
+    function escFora(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || !raiz || raiz.contains(document.activeElement)) return;
+      if (vivoRef.current.confirmando) return;
+      e.preventDefault();
+      vivoRef.current.onFechar(vivoRef.current.i);
+    }
+    document.addEventListener("keydown", escFora);
+    return () => {
+      document.removeEventListener("keydown", escFora);
+      for (const el of mudados) el.inert = false;
+    };
   }, []);
 
   function aoTeclar(e: KeyboardEvent<HTMLDivElement>) {
@@ -78,7 +113,9 @@ export function VisualizadorPrint({
     }
     if (e.key !== "Tab") return;
     e.stopPropagation();
-    const lista = Array.from(raizRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]") ?? []);
+    const lista = Array.from(raizRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]") ?? []).filter(
+      (el) => el.getClientRects().length > 0,
+    );
     if (lista.length === 0) return;
     const primeiro = lista[0];
     const ultimo = lista[lista.length - 1];
@@ -94,6 +131,13 @@ export function VisualizadorPrint({
     }
   }
 
+  // Há dois "Remover print" (topo no computador, barra de baixo no celular): foca o visível.
+  function focarRemover() {
+    const botoes = raizRef.current?.querySelectorAll<HTMLElement>("[data-remover]") ?? [];
+    const visivel = Array.from(botoes).find((b) => b.getClientRects().length > 0);
+    (visivel ?? fecharRef.current)?.focus({ preventScroll: true });
+  }
+
   function remover() {
     if (!atual) return;
     comecar(async () => {
@@ -101,7 +145,7 @@ export function VisualizadorPrint({
       setConfirmando(false);
       if (!r.ok) {
         toast.erro(r.msg);
-        removerRef.current?.focus({ preventScroll: true });
+        focarRemover();
         return;
       }
       toast.sucesso(r.msg);
@@ -122,8 +166,13 @@ export function VisualizadorPrint({
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-visualizador"
+      tabIndex={-1}
       onKeyDown={aoTeclar}
-      className="fixed inset-0 z-[90] flex flex-col bg-noite text-white"
+      // Clique fora de botão/link não tira o foco do diálogo.
+      onMouseDown={(e) => {
+        if (!(e.target as HTMLElement).closest("button, a")) e.preventDefault();
+      }}
+      className="fixed inset-0 z-[90] flex flex-col bg-noite text-white outline-none"
     >
       <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 h-16 shrink-0 pt-[env(safe-area-inset-top)]">
         <div className="flex-1 min-w-0">
@@ -135,7 +184,7 @@ export function VisualizadorPrint({
           </p>
         </div>
         <div className="hidden sm:flex items-center gap-2">
-          <AcoesTopo url={atual.url} podeRemover={podeRemover} removerRef={removerRef} onRemover={() => setConfirmando(true)} />
+          <AcoesTopo url={atual.url} podeRemover={podeRemover} onRemover={() => setConfirmando(true)} />
         </div>
         <button
           ref={fecharRef}
@@ -158,12 +207,29 @@ export function VisualizadorPrint({
         >
           <ChevronLeft className="w-6 h-6" aria-hidden />
         </button>
-        {/* eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage, sem otimização */}
-        <img
-          src={atual.url}
-          alt={`Print ${i + 1} de ${anexos.length}`}
-          className="max-w-full max-h-full object-contain rounded-lg shadow-[0_24px_64px_-16px_rgb(0_0_0/0.5)] [touch-action:pinch-zoom]"
-        />
+        {semImagem ? (
+          <div role="alert" className="flex flex-col items-center gap-3 text-center text-sm text-[#C9D4CC] px-4">
+            <ImageOff className="w-8 h-8" aria-hidden />
+            <p>O link deste print venceu (vale 1 hora).</p>
+            <button
+              type="button"
+              onClick={onRecarregar}
+              className={`inline-flex items-center gap-1.5 h-11 px-4 rounded-lg bg-white text-noite text-[13px] font-semibold hover:bg-white/90 ${FOCO_CLARO}`}
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden />
+              Carregar os prints de novo
+            </button>
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage, sem otimização
+          <img
+            key={atual.id}
+            src={atual.url}
+            alt={`Print ${i + 1} de ${anexos.length}`}
+            onError={() => setQuebrados((q) => new Set(q).add(atual.id))}
+            className="max-w-full max-h-full object-contain rounded-lg shadow-[0_24px_64px_-16px_rgb(0_0_0/0.5)] [touch-action:pinch-zoom]"
+          />
+        )}
         <button
           type="button"
           aria-label="Próximo print"
@@ -175,9 +241,37 @@ export function VisualizadorPrint({
         </button>
       </div>
 
-      {/* Celular: as ações numa barra de baixo (revisão 1, item 7). */}
-      <div className="sm:hidden flex gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/15">
-        <AcoesTopo url={atual.url} podeRemover={podeRemover} removerRef={removerRef} onRemover={() => setConfirmando(true)} />
+      {/* Celular: as ações numa barra de baixo (revisão 1, item 7), com as setas
+          quando a nota tem mais de um print. */}
+      <div className="sm:hidden flex flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/15">
+        {anexos.length > 1 && (
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Print anterior"
+              disabled={i === 0}
+              onClick={() => setI(i - 1)}
+              className={`w-11 h-11 grid place-items-center rounded-lg bg-white/10 disabled:opacity-30 ${FOCO_CLARO}`}
+            >
+              <ChevronLeft className="w-5 h-5" aria-hidden />
+            </button>
+            <span aria-hidden className="text-[13px] font-semibold tabular-nums">
+              {i + 1} de {anexos.length}
+            </span>
+            <button
+              type="button"
+              aria-label="Próximo print"
+              disabled={i >= anexos.length - 1}
+              onClick={() => setI(i + 1)}
+              className={`w-11 h-11 grid place-items-center rounded-lg bg-white/10 disabled:opacity-30 ${FOCO_CLARO}`}
+            >
+              <ChevronRight className="w-5 h-5" aria-hidden />
+            </button>
+          </div>
+        )}
+        <div className="flex gap-2">
+          <AcoesTopo url={atual.url} podeRemover={podeRemover} onRemover={() => setConfirmando(true)} />
+        </div>
       </div>
 
       {confirmando && (
@@ -190,7 +284,7 @@ export function VisualizadorPrint({
           pendente={removendo}
           onCancelar={() => {
             setConfirmando(false);
-            removerRef.current?.focus({ preventScroll: true });
+            focarRemover();
           }}
           onConfirmar={remover}
         />
@@ -203,23 +297,23 @@ export function VisualizadorPrint({
 function AcoesTopo({
   url,
   podeRemover,
-  removerRef,
   onRemover,
 }: {
   url: string;
   podeRemover: boolean;
-  removerRef: React.RefObject<HTMLButtonElement | null>;
   onRemover: () => void;
 }) {
   const BOTAO = `inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 h-11 px-3.5 rounded-lg border border-white/25 text-[13px] font-semibold hover:bg-white/10 ${FOCO_CLARO}`;
   return (
     <>
-      <a href={url} target="_blank" rel="noopener noreferrer" className={`${BOTAO} text-white`}>
-        <ExternalLink className="w-4 h-4" aria-hidden />
-        Abrir em nova aba
-      </a>
+      {url && (
+        <a href={url} target="_blank" rel="noopener noreferrer" className={`${BOTAO} text-white`}>
+          <ExternalLink className="w-4 h-4" aria-hidden />
+          Abrir em nova aba
+        </a>
+      )}
       {podeRemover && (
-        <button ref={removerRef} type="button" onClick={onRemover} className={`${BOTAO} text-[#FECACA]`}>
+        <button data-remover type="button" onClick={onRemover} className={`${BOTAO} text-[#FECACA]`}>
           <Trash2 className="w-4 h-4" aria-hidden />
           Remover print
         </button>

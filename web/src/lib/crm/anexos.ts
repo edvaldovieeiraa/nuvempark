@@ -7,6 +7,8 @@
 export const LIMITE_PRINTS = 5;
 export const LIMITE_BYTES = 5 * 1024 * 1024;
 export const LADO_MAXIMO = 2560;
+/** O servidor aceita com folga sobre o LADO_MAXIMO; acima disso, decodificar trava a aba. */
+export const LADO_SERVIDOR = 4096;
 
 export const TIPOS_PRINT = ["image/webp", "image/jpeg", "image/png"] as const;
 export type TipoPrint = (typeof TIPOS_PRINT)[number];
@@ -99,7 +101,7 @@ function dimWebp(b: Uint8Array): Dim {
 /** Largura e altura lidas do cabeçalho, sem decodificar a imagem. */
 export function dimensoesDoCabecalho(b: Uint8Array, tipo: TipoPrint): Dim {
   const d = tipo === "image/png" ? dimPng(b) : tipo === "image/jpeg" ? dimJpeg(b) : dimWebp(b);
-  if (!d || d.largura < 1 || d.altura < 1 || d.largura > 20000 || d.altura > 20000) return null;
+  if (!d || d.largura < 1 || d.altura < 1 || d.largura > LADO_SERVIDOR || d.altura > LADO_SERVIDOR) return null;
   return d;
 }
 

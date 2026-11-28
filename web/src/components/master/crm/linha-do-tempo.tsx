@@ -66,6 +66,9 @@ export function LinhaDoTempo({
     };
   }, [leadId, recarga]);
 
+  // Link que não veio assinado (falha parcial do Storage) conta como vencido.
+  const semLink = estado.fase === "pronto" && estado.itens.some((it) => it.anexos.some((a) => !a.url));
+
   function recarregar() {
     setLinkVencido(false);
     setEstado({ fase: "carregando" });
@@ -124,7 +127,7 @@ export function LinhaDoTempo({
 
   return (
     <section aria-labelledby={`${id}-titulo`} aria-busy={estado.fase === "carregando" || undefined} className="flex flex-col gap-2">
-      <h3 id={`${id}-titulo`} className={SECAO_TITULO}>
+      <h3 id={`${id}-titulo`} tabIndex={-1} className={`${SECAO_TITULO} outline-none`}>
         Linha do tempo
       </h3>
 
@@ -196,18 +199,22 @@ export function LinhaDoTempo({
                                 type="button"
                                 onClick={() => setVendo({ item: it, indice: n })}
                                 aria-label={`Abrir print ${n + 1} de ${it.anexos.length} em tamanho grande`}
-                                className={`block w-[72px] h-24 rounded-lg overflow-hidden border border-borda bg-fundo ${FOCO}`}
+                                className={`grid place-items-center w-[72px] h-24 rounded-lg overflow-hidden border border-borda bg-fundo ${FOCO}`}
                               >
-                                {/* eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage */}
-                                <img
-                                  src={a.url}
-                                  alt=""
-                                  width={a.largura ?? undefined}
-                                  height={a.altura ?? undefined}
-                                  loading="lazy"
-                                  onError={() => setLinkVencido(true)}
-                                  className="w-full h-full object-cover object-top"
-                                />
+                                {a.url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage
+                                  <img
+                                    src={a.url}
+                                    alt=""
+                                    width={a.largura ?? undefined}
+                                    height={a.altura ?? undefined}
+                                    loading="lazy"
+                                    onError={() => setLinkVencido(true)}
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                ) : (
+                                  <ImageOff className="w-5 h-5 m-auto text-texto-2" aria-hidden />
+                                )}
                               </button>
                             </li>
                           ))}
@@ -224,7 +231,7 @@ export function LinhaDoTempo({
                 );
               })}
             </ol>
-            {linkVencido && (
+            {(linkVencido || semLink) && (
               <div role="status" className="flex flex-wrap items-center gap-2 text-xs text-texto-2">
                 Os links dos prints vencem em 1 hora.
                 <button type="button" onClick={recarregar} className={BTN_PEQUENO}>
@@ -256,6 +263,12 @@ export function LinhaDoTempo({
           detalhe={`${ROTULO_TIPO[vendo.item.tipo]} · ${formatarDataHora(vendo.item.criadoEm)}`}
           podeRemover={!somenteLeitura}
           onRemovido={(anexoId) => removido(vendo.item.id, anexoId)}
+          onRecarregar={() => {
+            setVendo(null);
+            recarregar();
+            // A lista some enquanto carrega: o foco fica no título da seção.
+            requestAnimationFrame(() => document.getElementById(`${id}-titulo`)?.focus({ preventScroll: true }));
+          }}
           onFechar={(indice) => fecharVisualizador(vendo.item, indice)}
         />
       )}
