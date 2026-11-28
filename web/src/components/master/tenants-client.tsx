@@ -611,20 +611,18 @@ export function ModalExcluirTenant({
 function ModalCriarTenant({ fechar }: { fechar: () => void }) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  const [criada, setCriada] = useState<string | null>(null);
   const [estado, agir, pendente] = useActionState<Resultado, FormData>(
     criarTenant,
     null,
   );
+  // Derivado do resultado da action. Depois do sucesso o formulário some, então
+  // o estado não muda mais até o modal ser desmontado.
+  const criada = estado?.ok ? (estado.codigo ?? null) : null;
 
   useEffect(() => {
     if (!estado) return;
-    if (estado.ok) {
-      toast.sucesso("Rede criada!", estado.msg);
-      setCriada(estado.codigo ?? null);
-    } else {
-      toast.erro("Não deu certo", estado.msg);
-    }
+    if (estado.ok) toast.sucesso("Rede criada!", estado.msg);
+    else toast.erro("Não deu certo", estado.msg);
   }, [estado, toast]);
 
   return (
