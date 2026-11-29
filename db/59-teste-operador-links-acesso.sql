@@ -162,6 +162,11 @@ begin
        and relrowsecurity and relforcerowsecurity;
     if v_n <> 1 then raise exception 'FALHOU: RLS não está ligada e forçada'; end if;
 
+    if not has_table_privilege('service_role', 'public.operador_links_acesso',
+                               'select, insert, update') then
+      raise exception 'FALHOU: service_role sem acesso a operador_links_acesso';
+    end if;
+
     ---------------------------------------------------------------------------
     -- 9) Apagar o operador leva os links junto (cascade)
     ---------------------------------------------------------------------------

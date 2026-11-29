@@ -12,6 +12,7 @@ import { resolveAssinaturaStatus } from '../lib/assinatura.js';
 import { avaliarDispositivo } from '../lib/dispositivos.js';
 import {
   emitirSessao,
+  REFRESH_TTL_DAYS,
   resolverAparelho,
   type ContextoSessao,
   type DepsSessao,
@@ -23,7 +24,6 @@ import {
  * Usa o cliente ADMIN porque o tenant ainda não está resolvido (é o que estamos resolvendo).
  */
 
-const REFRESH_TTL_DAYS = 30;
 
 const loginSchema = z.object({
   codigo_tenant: z.string().trim().min(1),

@@ -40,6 +40,7 @@ type Responder = (c: Chamada) => Resposta;
 
 function fakeDb(responder: Responder, rpc?: () => Resposta) {
   const chamadas: Chamada[] = [];
+  const rpcs: unknown[] = [];
 
   class Consulta {
     c: Chamada;
@@ -94,10 +95,13 @@ function fakeDb(responder: Responder, rpc?: () => Resposta) {
 
   const db = {
     from: (t: string) => new Consulta(t),
-    rpc: async () => rpc?.() ?? { data: null, error: null },
+    rpc: async (_fn: string, args: unknown) => {
+      rpcs.push(args);
+      return rpc?.() ?? { data: null, error: null };
+    },
   } as unknown as SupabaseClient;
 
-  return { db, chamadas };
+  return { db, chamadas, rpcs };
 }
 
 const STATUS: AssinaturaStatus = { estado: 'ativa' } as unknown as AssinaturaStatus;
@@ -111,6 +115,10 @@ interface Cenario {
   /** Resposta da insert em dispositivos (incluso/cortesia/pendente). */
   insertDispositivo?: (payload: Record<string, unknown>) => Resposta;
   codigoAtual?: string | null;
+  /** Aparelho já conhecido com o mesmo android_id (reinstalação). */
+  candidatoAndroid?: { id: string; device_uuid: string } | null;
+  /** Resposta do update que costura o device_uuid novo no merge. */
+  updateMerge?: Resposta;
 }
 
 function montar(
@@ -130,8 +138,18 @@ function montar(
       return cen.insertDispositivo?.(c.payload ?? {}) ?? { data: { codigo_pareamento: '111111' } };
     }
     if (c.tabela === 'dispositivos' && c.op === 'select') {
-      // mergePorAndroidId (sem android_id nos testes, não chama) e leitura do código atual
-      return { data: c.filtros['android_id_hash'] ? [] : { codigo_pareamento: cen.codigoAtual ?? '222222' } };
+      if (c.filtros['android_id_hash']) {
+        const cand = cen.candidatoAndroid;
+        return {
+          data: cand
+            ? [{ ...cand, status: 'ativo', licenca: 'incluso', patio_id: 'patio-a', tenant_id: 't1' }]
+            : [],
+        };
+      }
+      return { data: { codigo_pareamento: cen.codigoAtual === undefined ? '222222' : cen.codigoAtual } };
+    }
+    if (c.tabela === 'dispositivos' && c.op === 'update' && 'id' in c.filtros) {
+      return cen.updateMerge ?? { data: { device_uuid: c.payload?.device_uuid } };
     }
     return { data: null };
   };
@@ -166,6 +184,7 @@ function montar(
     ctx,
     tenant: tenantDb.chamadas,
     admin: adminDb.chamadas,
+    rpcs: tenantDb.rpcs,
     erros,
     tenantClientChamado: () => tenantClientChamado,
   };
@@ -179,6 +198,14 @@ function eventos(chamadas: Chamada[]) {
     .filter((c) => c.tabela === 'dispositivo_acessos')
     .map((c) => `${c.payload?.evento}:${c.payload?.motivo ?? ''}`);
 }
+
+function eventosComAparelho(chamadas: Chamada[]) {
+  return chamadas
+    .filter((c) => c.tabela === 'dispositivo_acessos')
+    .map((c) => `${c.payload?.evento}@${c.payload?.device_uuid}`);
+}
+
+const tabelas = (chamadas: Chamada[]) => [...new Set(chamadas.map((c) => c.tabela))].sort();
 
 function insertsDispositivo(chamadas: Chamada[]) {
   return chamadas.filter((c) => c.tabela === 'dispositivos' && c.op === 'insert').map((c) => c.payload);
@@ -198,6 +225,11 @@ describe('resolverAparelho', () => {
     expect(upd?.filtros).toEqual({ patio_id: 'patio-a', device_uuid: 'dev-1' });
     expect(upd?.payload).toMatchObject({ fabricante: 'samsung', modelo: 'A15', app_versao: '1.0.5' });
     expect(eventos(m.tenant)).toEqual(['login_ok:']);
+    // Pátios e assinatura pelo admin; aparelho e eventos pelo cliente do tenant.
+    expect(tabelas(m.admin)).toEqual(['assinaturas', 'operador_patios']);
+    expect(tabelas(m.tenant)).toEqual(['dispositivo_acessos', 'dispositivos']);
+    // Propriedade da qual o link de acesso depende: nada de sessão aqui.
+    expect([...m.admin, ...m.tenant].some((c) => c.tabela === 'operador_sessoes')).toBe(false);
   });
 
   it('criar_incluso: grava ativo/incluso, registra vinculado e login_ok e aprova', async () => {
@@ -350,6 +382,55 @@ describe('resolverAparelho', () => {
     const upd = m.tenant.find((c) => c.tabela === 'dispositivos' && c.op === 'update');
     expect(upd?.filtros).toMatchObject({ patio_id: 'patio-b' });
   });
+
+  it('reinstalação (android_id) costura o uuid novo, registra reidentificado e segue com ele', async () => {
+    const m = montar('permitir', 'ativo', { candidatoAndroid: { id: 'd9', device_uuid: 'dev-velho' } });
+    const r = await resolverAparelho(m.deps, { ...m.ctx, aparelho: { ...m.ctx.aparelho, android_id: 'aid-1' } });
+    await flush();
+    expect(r.ok).toBe(true);
+    const merge = m.tenant.find((c) => c.tabela === 'dispositivos' && c.op === 'update' && 'id' in c.filtros);
+    expect(merge).toMatchObject({ filtros: { id: 'd9' }, payload: { device_uuid: 'dev-1' } });
+    expect(m.rpcs).toEqual([{ p_patio_id: 'patio-a', p_device_uuid: 'dev-1' }]);
+    expect(eventosComAparelho(m.tenant)).toEqual(['reidentificado@dev-1', 'login_ok@dev-1']);
+    // O android_id nunca vai cru: só o sha256.
+    const upd = m.tenant.find((c) => c.tabela === 'dispositivos' && c.op === 'update' && 'patio_id' in c.filtros);
+    expect(upd?.payload?.android_id_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('reinstalação com a costura falhando: segue com o uuid já conhecido (deviceUuidEfetivo)', async () => {
+    const m = montar('permitir', 'ativo', {
+      candidatoAndroid: { id: 'd9', device_uuid: 'dev-velho' },
+      updateMerge: { error: { message: 'corrida' } },
+    });
+    const r = await resolverAparelho(m.deps, { ...m.ctx, aparelho: { ...m.ctx.aparelho, android_id: 'aid-1' } });
+    await flush();
+    expect(r.ok).toBe(true);
+    expect(m.rpcs).toEqual([{ p_patio_id: 'patio-a', p_device_uuid: 'dev-velho' }]);
+    const upd = m.tenant.find((c) => c.tabela === 'dispositivos' && c.op === 'update' && 'patio_id' in c.filtros);
+    expect(upd?.filtros).toEqual({ patio_id: 'patio-a', device_uuid: 'dev-velho' });
+    expect(eventosComAparelho(m.tenant)).toEqual(['login_ok@dev-velho']);
+  });
+
+  it('23505 com o pendente também falhando: recusa com código nulo', async () => {
+    const m = montar('criar_incluso', 'slot_incluso_livre', {
+      insertDispositivo: () => ({ error: { code: '23505', message: 'duplicate' } }),
+      codigoAtual: null,
+    });
+    const r = await resolverAparelho(m.deps, m.ctx);
+    expect(r).toMatchObject({ ok: false, status: 403, body: { motivo: 'limite_atingido', codigo_pareamento: null } });
+  });
+
+  it('sem linha de assinatura: trata como ativa', async () => {
+    const m = montar('permitir', 'ativo', { assinatura: null });
+    const r = await resolverAparelho(m.deps, m.ctx);
+    expect(r).toMatchObject({ ok: true, assinaturaEstado: 'ativa' });
+  });
+
+  it('trial sem data de expiração: conta como expirado', async () => {
+    const m = montar('permitir', 'ativo', { assinatura: { estado: 'trial', trial_expira_em: null } });
+    const r = await resolverAparelho(m.deps, m.ctx);
+    expect(r).toMatchObject({ ok: false, status: 403, body: { assinatura_estado: 'trial' } });
+  });
 });
 
 describe('emitirSessao', () => {
@@ -376,7 +457,9 @@ describe('emitirSessao', () => {
       assinatura_estado: 'ativa',
       assinatura: STATUS,
     });
-    expect(typeof corpo.access_token).toBe('string');
     expect(typeof corpo.refresh_token).toBe('string');
+    const { verifyAccessToken } = await import('./jwt.js');
+    const jwt = await verifyAccessToken(corpo.access_token as string);
+    expect(jwt).toMatchObject({ sub: 'op1', usuario: 'MARIA', tenant_id: 't1', patio_ids: ['patio-a'] });
   });
 });

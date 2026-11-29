@@ -58,6 +58,12 @@ create index if not exists idx_operador_links_acesso_ativos
   on public.operador_links_acesso (operador_id, patio_id)
   where usado_em is null and revogado_em is null;
 
+-- Índices cheios das três FKs: o `on delete cascade` de operadores, patios e
+-- tenants precisa achar também os links usados e revogados.
+create index if not exists idx_operador_links_acesso_operador
+  on public.operador_links_acesso (operador_id);
+create index if not exists idx_operador_links_acesso_patio
+  on public.operador_links_acesso (patio_id);
 create index if not exists idx_operador_links_acesso_tenant
   on public.operador_links_acesso (tenant_id);
 

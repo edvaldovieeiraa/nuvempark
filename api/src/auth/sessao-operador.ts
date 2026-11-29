@@ -28,7 +28,8 @@ import { compact } from '../lib/coerce.js';
  * banco, e este módulo não carrega o supabase.ts ao ser importado.
  */
 
-const REFRESH_TTL_DAYS = 30;
+/** Validade do refresh token (dias). Usada também pelo /auth/refresh. */
+export const REFRESH_TTL_DAYS = 30;
 const MSG_DISPOSITIVO_NEGADO = 'Este dispositivo não está autorizado neste pátio.';
 
 export interface DepsSessao {
@@ -80,6 +81,11 @@ export interface AparelhoAprovado {
  * Passos 4 a 5.5 do login: pátios do operador, assinatura e aparelho.
  * Devolve a recusa pronta (status + corpo, no contrato que o app já conhece)
  * ou a aprovação com o que `emitirSessao` precisa.
+ *
+ * Não cria sessão nem emite token. Mas REGISTRA o aparelho (linha em
+ * dispositivos e evento login_ok/vinculado) antes de quem chama gastar o link
+ * de acesso: se o gasto perder uma corrida do mesmo aparelho, o aparelho fica
+ * registrado sem sessão nova — inofensivo, é o mesmo aparelho.
  */
 export async function resolverAparelho(
   deps: DepsSessao,
