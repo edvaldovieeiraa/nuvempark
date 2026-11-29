@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXEMPLO } from "./constantes";
-import { brl, errosCruzados, formatarCampo, lerNumeroBR, validarCampo } from "./limites";
+import { brl, duracao, errosCruzados, formatarCampo, lerNumeroBR, validarCampo } from "./limites";
 
 describe("lerNumeroBR", () => {
   it("aceita vírgula e ponto como decimal", () => {
@@ -70,6 +70,16 @@ describe("errosCruzados", () => {
     expect(errosCruzados({ ...EXEMPLO, vagas: 20, mens: 21 })).toEqual({
       mens: "Mais mensalistas do que vagas no pátio.",
     });
+  });
+});
+
+describe("duracao", () => {
+  it("escreve minutos como o dono de pátio fala", () => {
+    expect(duracao(45)).toBe("45 min");
+    expect(duracao(60)).toBe("1 h");
+    expect(duracao(120)).toBe("2 h");
+    expect(duracao(270)).toBe("4h30");
+    expect(duracao(185)).toBe("3h05");
   });
 });
 

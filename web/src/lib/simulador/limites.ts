@@ -101,6 +101,15 @@ export function brl(valor: number): string {
   return BRL.format(valor);
 }
 
+/** 45 → "45 min", 120 → "2 h", 270 → "4h30". */
+export function duracao(minutos: number): string {
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h} h`;
+  return `${h}h${String(m).padStart(2, "0")}`;
+}
+
 /** Número em pt-BR com N casas fixas (giro, fórmulas). */
 export function numBR(valor: number, casas = 0): string {
   return fmt(casas, casas).format(valor);
