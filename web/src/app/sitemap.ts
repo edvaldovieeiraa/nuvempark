@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { listarCategorias, listarPostsParaFeed } from "@/lib/blog";
 import { CIDADES } from "@/lib/cidades";
 import { SOLUCOES } from "@/lib/solucoes";
+import { CAMINHO_SIMULADOR } from "@/lib/simulador/constantes";
 import { SITE_URL } from "@/lib/urls";
 
 /**
@@ -71,5 +72,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
-  return [...institucionais, ...solucoes, ...cidades, ...blog];
+  // Ferramenta gratuita: mesma prioridade das páginas de assunto. Fora de
+  // SOLUCOES de propósito — não é página do silo (SEO.md §2).
+  const simulador: MetadataRoute.Sitemap = [
+    { url: `${SITE_URL}${CAMINHO_SIMULADOR}`, changeFrequency: "monthly", priority: 0.85 },
+  ];
+
+  return [...institucionais, ...solucoes, ...simulador, ...cidades, ...blog];
 }

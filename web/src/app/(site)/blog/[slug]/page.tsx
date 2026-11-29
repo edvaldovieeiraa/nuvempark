@@ -18,6 +18,7 @@ import { PostCard } from "@/components/blog/post-card";
 import { ProgressoLeitura } from "@/components/blog/progresso-leitura";
 import { Compartilhar } from "@/components/blog/share";
 import { SolucoesRelacionadas } from "@/components/blog/solucoes-relacionadas";
+import { SimuladorNoPost } from "@/components/blog/simulador-no-post";
 import { obterPostPorSlug, postsRelacionados } from "@/lib/blog";
 import { dataAtributo, dataLonga, dataRelativa } from "@/lib/blog-datas";
 import {
@@ -277,6 +278,8 @@ export default async function PostPage({ params }: Props) {
             ) : (
               <ConteudoMarkdown markdown={post.conteudo_md} />
             )}
+
+            <SimuladorNoPost slug={post.slug} />
 
             <div className="mt-12 border-t border-borda pt-6">
               <Compartilhar url={url} titulo={post.titulo} />

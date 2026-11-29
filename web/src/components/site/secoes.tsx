@@ -17,6 +17,7 @@ import {
 import { Reveal } from "@/components/site/reveal";
 import { ContatoForm } from "@/components/site/contato-form";
 import { SOLUCOES } from "@/lib/solucoes";
+import { CAMINHO_SIMULADOR } from "@/lib/simulador/constantes";
 import { urlApp } from "@/lib/urls";
 import { MONO, WHATSAPP, eyebrow, h2, pill, listItem, btnPrimary, btnGhostDark } from "@/components/site/tokens";
 import { Marca } from "@/components/marca";
@@ -504,11 +505,16 @@ export function SiteFooter() {
     // uma página ao array bastava — agora basta de verdade.
     {
       titulo: "Soluções",
-      links: SOLUCOES.map((p) => ({
-        href: p.caminho,
-        label: p.h1,
-        interno: true,
-      })),
+      links: [
+        ...SOLUCOES.map((p) => ({
+          href: p.caminho,
+          label: p.h1,
+          interno: true,
+        })),
+        // A ferramenta não é página do silo, mas precisa do mesmo link em
+        // todas as URLs do site (spec do simulador, req. 17).
+        { href: CAMINHO_SIMULADOR, label: "Simulador de faturamento", interno: true },
+      ],
     },
     {
       titulo: "Empresa",

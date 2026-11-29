@@ -119,6 +119,31 @@ export function schemaPaginaSolucao(pagina: PaginaSolucao): Schema {
   };
 }
 
+/**
+ * O simulador de faturamento como ferramenta gratuita (spec do simulador,
+ * req. 16). Sem nota nem avaliação: não temos avaliação real para declarar.
+ * Nome e descrição são os mesmos do H1 e da meta descrição da página.
+ */
+export function schemaSimulador(caminho: string, nome: string, descricao: string): Schema {
+  const url = urlSite(caminho);
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "@id": `${url}#ferramenta`,
+    name: nome,
+    url,
+    description: descricao,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Qualquer navegador",
+    browserRequirements: "Requer JavaScript para recalcular; o exemplo aparece sem ele.",
+    inLanguage: "pt-BR",
+    isAccessibleForFree: true,
+    offers: { "@type": "Offer", price: "0", priceCurrency: MOEDA },
+    isPartOf: { "@id": `${SITE_URL}/#site` },
+    publisher: { "@id": `${SITE_URL}/#organizacao` },
+  };
+}
+
 /** A organização, publicada na raiz do site. Reexport para quem só importa daqui. */
 export function schemaOrganizacaoSite(): Schema {
   return { "@context": "https://schema.org", ...schemaOrganizacao() };

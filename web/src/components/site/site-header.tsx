@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 import { urlApp } from "@/lib/urls";
+import { CAMINHO_SIMULADOR } from "@/lib/simulador/constantes";
 import { Marca } from "@/components/marca";
 
 /**
@@ -56,6 +57,8 @@ const ROTAS_ESCURAS = [
   "/validacao-de-estacionamento",
   "/sistema-de-estacionamento-para-hotel",
   "/cancela-para-estacionamento",
+  // Módulo pequeno (só constantes), seguro para este bundle de cliente.
+  CAMINHO_SIMULADOR,
 ];
 
 function dentroDe(pathname: string, base: string): boolean {
