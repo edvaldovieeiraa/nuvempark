@@ -14,6 +14,7 @@ import {
   faixasDoMapa,
   indiceCorRegra,
   normalizarRegra,
+  problemaNoFormato,
   regraDePartida,
   resumoDias,
   resumoRegra,
@@ -423,5 +424,61 @@ describe('validação do servidor (revisão)', () => {
   });
   it('"dia todo" compara minutos: 00:00–24:00 é o dia inteiro', () => {
     expect(resumoRegra(regra({ hora_inicio: '00:00', hora_fim: '24:00' }))).toContain('o dia todo');
+  });
+});
+
+describe('revisão de segurança (find-bugs 28/11)', () => {
+  const base = (over: Partial<RegraJson> = {}): RegraJson => ({
+    id: 'r1',
+    nome: 'Comercial',
+    dias: [1, 2, 3, 4, 5],
+    hora_inicio: '08:00',
+    hora_fim: '18:00',
+    cobrar_do_inicio: false,
+    degraus: [{ ate_minutos: 60, valor: 8 }],
+    adicional_minutos: 60,
+    adicional_valor: 4,
+    ...over,
+  });
+
+  it('grava o horário canônico: sem espaço e com dois dígitos', () => {
+    const r = normalizarRegra(base({ hora_inicio: ' 08:00', hora_fim: '9:30 ' }));
+    expect(r.hora_inicio).toBe('08:00');
+    expect(r.hora_fim).toBe('09:30');
+    expect(normalizarRegra(base({ hora_fim: '24:00' })).hora_fim).toBe('24:00');
+    // Inválido continua cru, para a validação recusar.
+    expect(normalizarRegra(base({ hora_inicio: '0x08:00' })).hora_inicio).toBe('0x08:00');
+    expect(validarRegras([normalizarRegra(base({ hora_inicio: '0x08:00' }))])).not.toHaveLength(0);
+  });
+
+  it('degrau que não é objeto não derruba a normalização', () => {
+    const r = normalizarRegra(base({ degraus: [null, 3, { ate_minutos: 60, valor: 8 }] as never }));
+    expect(r.degraus).toEqual([{ ate_minutos: 60, valor: 8 }]);
+  });
+
+  it('recusa nome longo demais', () => {
+    expect(validarRegras([normalizarRegra(base({ nome: 'x'.repeat(61) }))])).not.toHaveLength(0);
+    expect(validarRegras([normalizarRegra(base({ nome: 'x'.repeat(60) }))])).toHaveLength(0);
+  });
+
+  it('lista acima do limite volta um erro só, sem comparar os pares', () => {
+    const muitas = Array.from({ length: 5000 }, (_, i) =>
+      base({ id: `r${i}`, dias: [1, 2, 3, 4, 5, 6, 7], hora_inicio: '00:00', hora_fim: '00:00' }),
+    );
+    const t0 = Date.now();
+    const erros = validarRegras(muitas);
+    expect(Date.now() - t0).toBeLessThan(200);
+    expect(erros).toHaveLength(1);
+  });
+
+  it('problemaNoFormato barra o envio forjado antes de normalizar', () => {
+    expect(problemaNoFormato([base()])).toBeNull();
+    expect(problemaNoFormato(Array.from({ length: 21 }, () => base()))).toMatch(/no máximo 20/);
+    expect(problemaNoFormato([{ ...base(), degraus: Array(11).fill({ ate_minutos: 1, valor: 1 }) }])).not.toBeNull();
+    expect(problemaNoFormato([{ ...base(), dias: Array(8).fill(1) }])).not.toBeNull();
+    expect(problemaNoFormato([{ ...base(), id: 'x'.repeat(61) }])).not.toBeNull();
+    expect(problemaNoFormato([{ ...base(), nome: 'x'.repeat(200) }])).not.toBeNull();
+    expect(problemaNoFormato([null])).not.toBeNull();
+    expect(problemaNoFormato(['texto'])).not.toBeNull();
   });
 });

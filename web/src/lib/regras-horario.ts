@@ -87,6 +87,8 @@ const DIA_MIN = 24 * 60;
 /** Limites de sanidade (o servidor recusa acima disso). */
 export const MAX_REGRAS = 20;
 export const MAX_DEGRAUS = 10;
+/** Nome e id da regra: o editor nunca passa disso; acima, é envio forjado. */
+export const MAX_TEXTO = 60;
 const MAX_VALOR = 100_000;
 const MAX_ATE_MINUTOS = 30 * DIA_MIN;
 const SEMANA_MIN = 7 * DIA_MIN;
@@ -101,6 +103,18 @@ export function minutosDe(hhmm: string): number | null {
   const mi = Number(m[2]);
   if (h > 24 || mi > 59 || (h === 24 && mi !== 0)) return null;
   return (h * 60 + mi) % DIA_MIN;
+}
+
+/**
+ * O horário como é gravado: sem espaço e com dois dígitos ("8:00 " → "08:00").
+ * Os três motores leem "HH:MM" estrito; gravar a forma canônica evita que o
+ * app aceite o que o QR e o simulador descartam. Inválido volta cru, para a
+ * validação recusar.
+ */
+export function horaCanonica(valor: string): string {
+  if (minutosDe(valor) === null) return valor;
+  const [h, m] = valor.trim().split(":");
+  return `${h!.padStart(2, "0")}:${m}`;
 }
 
 export function hhmm(minutos: number): string {
@@ -177,10 +191,11 @@ export function normalizarRegra(r: RegraJson): RegraJson {
     id: r.id,
     nome: r.nome.trim(),
     dias: [...new Set(r.dias)].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort((a, b) => a - b),
-    hora_inicio: r.hora_inicio,
-    hora_fim: r.hora_fim,
+    hora_inicio: horaCanonica(r.hora_inicio),
+    hora_fim: horaCanonica(r.hora_fim),
     cobrar_do_inicio: r.cobrar_do_inicio === true,
-    degraus: [...r.degraus]
+    degraus: r.degraus
+      .filter((d) => d !== null && typeof d === "object")
       .map((d) => ({ ate_minutos: Number(d.ate_minutos), valor: Number(d.valor) }))
       .sort((a, b) => a.ate_minutos - b.ate_minutos),
     adicional_minutos: adicionalValor > 0 ? Number(r.adicional_minutos) : 60,
@@ -199,6 +214,7 @@ function errosDaRegra(r: RegraJson): ErroRegra[] {
     erros.push({ regraId: r.id, campo, mensagem, ...(degrau === undefined ? {} : { degrau }) });
 
   if (!r.nome.trim()) e("nome", "Dê um nome à regra (ex.: Comercial).");
+  if (r.nome.trim().length > MAX_TEXTO) e("nome", `Use um nome de até ${MAX_TEXTO} letras.`);
   if (r.dias.length === 0) e("dias", "Marque pelo menos um dia da semana.");
   if (minutosDe(r.hora_inicio) === null || minutosDe(r.hora_fim) === null) {
     e("horario", "Informe o horário de início e de fim (HH:MM).");
@@ -253,18 +269,51 @@ function errosDaRegra(r: RegraJson): ErroRegra[] {
 }
 
 /**
+ * Conferência barata do JSON vindo do formulário, ANTES de normalizar: limita
+ * o tamanho do que o servidor processa. O editor nunca passa destes limites;
+ * acima deles é envio forjado. Devolve a mensagem do problema ou null.
+ */
+export function problemaNoFormato(lista: unknown[]): string | null {
+  if (lista.length > MAX_REGRAS) return `Use no máximo ${MAX_REGRAS} regras por tabela.`;
+  const texto = (v: unknown) => v === undefined || v === null || String(v).length <= MAX_TEXTO;
+  for (const r of lista) {
+    if (r === null || typeof r !== "object" || Array.isArray(r)) {
+      return "As regras de horário vieram num formato inválido.";
+    }
+    const o = r as Record<string, unknown>;
+    const dias = o.dias;
+    const degraus = o.degraus;
+    if (
+      !texto(o.id) ||
+      !texto(o.nome) ||
+      !texto(o.hora_inicio) ||
+      !texto(o.hora_fim) ||
+      (Array.isArray(dias) && dias.length > 7) ||
+      (Array.isArray(degraus) && degraus.length > MAX_DEGRAUS)
+    ) {
+      return "As regras de horário vieram num formato inválido.";
+    }
+  }
+  return null;
+}
+
+/**
  * Valida a lista inteira (req. 1 e 3). Vazia = pode salvar. O choque entre
  * duas regras marca AS DUAS, cada uma apontando para a outra.
  */
 export function validarRegras(regras: RegraJson[]): ErroRegra[] {
-  const erros = regras.flatMap(errosDaRegra);
+  // Antes de tudo: acima do limite não compara os pares (O(n²)), que com
+  // milhares de regras forjadas esgotava a memória do servidor.
   if (regras.length > MAX_REGRAS) {
-    erros.push({
-      regraId: regras[MAX_REGRAS]!.id,
-      campo: "nome",
-      mensagem: `Use no máximo ${MAX_REGRAS} regras por tabela.`,
-    });
+    return [
+      {
+        regraId: regras[MAX_REGRAS]!.id,
+        campo: "nome",
+        mensagem: `Use no máximo ${MAX_REGRAS} regras por tabela.`,
+      },
+    ];
   }
+  const erros = regras.flatMap(errosDaRegra);
   // Ids repetidos deixariam erros e cores ambíguos (só vem de envio forjado).
   const ids = new Set<string>();
   for (const r of regras) {

@@ -56,7 +56,7 @@ export default async function NovaTarifaPage({
   const regrasLiberado = regrasHorarioLiberado();
   const [semSuporte, tarifasDoPatio] = regrasLiberado
     ? await Promise.all([
-        aparelhosSemSuporte(supabase, patioId),
+        aparelhosSemSuporte(supabase, patioId).then((a) => a ?? []),
         tarifasResumoDoPatio(supabase, patioId),
       ])
     : [[], []];

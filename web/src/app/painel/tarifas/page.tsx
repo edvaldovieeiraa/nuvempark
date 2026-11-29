@@ -33,14 +33,14 @@ export default async function TarifasPage({
   // depois da db/52; sem a coluna, temRegras dá falso.
   const lista = tarifas ?? [];
   const algumaComRegras = lista.some((t) => temRegras(t));
-  let semSuporte: Awaited<ReturnType<typeof aparelhosSemSuporte>> = [];
+  let semSuporte: NonNullable<Awaited<ReturnType<typeof aparelhosSemSuporte>>> = [];
   let tiposDoPatio: string[] = [];
   if (regrasHorarioLiberado() && algumaComRegras) {
     const [aparelhos, { data: config }] = await Promise.all([
       aparelhosSemSuporte(supabase, patioId),
       supabase.from("patio_config").select("tipos_veiculo").eq("patio_id", patioId).maybeSingle(),
     ]);
-    semSuporte = aparelhos;
+    semSuporte = aparelhos ?? [];
     tiposDoPatio = Array.isArray(config?.tipos_veiculo)
       ? (config.tipos_veiculo as string[])
       : ["carro", "moto", "caminhonete", "van"];

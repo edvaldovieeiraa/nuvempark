@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { registrarAuditoria, diffCampos, brl } from "@/lib/auditoria";
 import {
   normalizarRegra,
+  problemaNoFormato,
   temRegras,
   validarRegras,
   type RegraJson,
@@ -82,6 +83,8 @@ function lerRegras(
       ? { ok: true, regras: undefined }
       : { ok: false, msg: "As regras de horário ainda não estão liberadas para o seu painel." };
   }
+  const problema = problemaNoFormato(lista);
+  if (problema) return { ok: false, msg: problema };
   const regras = (lista as RegraJson[]).map((r) =>
     normalizarRegra({
       id: String(r?.id ?? ""),
@@ -122,7 +125,10 @@ async function precisaConfirmar(
   if (temRegras({ regras_horario: regrasAntes })) return false;
   if (formData.get("confirmou_aparelhos") === "1") return false;
   if (!patioId) return false;
-  return (await aparelhosSemSuporte(sb, patioId)).length > 0;
+  // Sem conseguir consultar os aparelhos, pede a confirmação: melhor um aviso
+  // a mais do que salvar sem avisar quem ainda está no app antigo.
+  const aparelhos = await aparelhosSemSuporte(sb, patioId);
+  return aparelhos === null || aparelhos.length > 0;
 }
 
 const MSG_CONFIRMAR =
@@ -258,6 +264,13 @@ export async function atualizarTarifa(
   formData: FormData,
 ): Promise<Resultado> {
   const sb = await createClient();
+  // Sessão antes de qualquer trabalho com o formulário.
+  const {
+    data: { user },
+  } = await sb.auth.getUser();
+  const tenantId = (user?.app_metadata as { tenant_id?: string })?.tenant_id;
+  if (!tenantId) return { ok: false, msg: "Sessão sem rede vinculada." };
+
   const id = String(formData.get("id"));
   const lidos = lerValores(formData);
   if (!lidos.ok) return { ok: false, msg: lidos.msg };

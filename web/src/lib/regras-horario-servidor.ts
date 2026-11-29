@@ -31,7 +31,7 @@ const JANELA_ATIVO_MS = 7 * 24 * 60 * 60 * 1000;
 export async function aparelhosSemSuporte(
   sb: SupabaseClient,
   patioId: string,
-): Promise<AparelhoSemSuporte[]> {
+): Promise<AparelhoSemSuporte[] | null> {
   const desde = new Date(Date.now() - JANELA_ATIVO_MS).toISOString();
   const { data, error } = await sb
     .from("dispositivos")
@@ -41,7 +41,8 @@ export async function aparelhosSemSuporte(
     .eq("suporta_regras_horario", false)
     .gte("ultimo_acesso", desde)
     .order("ultimo_acesso", { ascending: false });
-  if (error || !data) return [];
+  // null = não deu para saber (quem salva trata como "pedir confirmação").
+  if (error || !data) return null;
   return data.map((d) => {
     const modelo = [d.fabricante, d.modelo].filter(Boolean).join(" ");
     const sistema = [modelo, d.so_versao].filter(Boolean).join(" · ");
