@@ -3,7 +3,6 @@ import { MOTIVOS_MANUAIS, podeMoverPara, type DestinoManual } from "@/lib/crm/re
 import {
   TIPOS_INTERACAO_MANUAL,
   type Estagio,
-  type EstadoAssinatura,
   type MotivoPerda,
   type TipoInteracaoManual,
 } from "@/lib/crm/tipos";
@@ -19,7 +18,7 @@ export const LIMITE_TEXTO = 4000;
 export const LIMITE_ACAO = 200;
 
 export function validarMovimento(
-  lead: { status: Estagio; tenantId: string | null; assinaturaEstado: EstadoAssinatura | null },
+  lead: { status: Estagio },
   entrada: { de: Estagio; para: DestinoManual; motivoPerda?: MotivoPerda | null; texto?: string | null },
 ): { ok: true } | Falha {
   if (lead.status !== entrada.de)
@@ -38,13 +37,15 @@ export function validarMovimento(
   return { ok: true };
 }
 
+/** Com print, o texto fica opcional (spec, req. 21). */
 export function validarInteracao(entrada: {
   tipo: TipoInteracaoManual;
   texto: string;
+  temPrint?: boolean;
 }): { ok: true; tipo: TipoInteracaoManual; texto: string } | Falha {
   if (!TIPOS_INTERACAO_MANUAL.includes(entrada.tipo)) return { ok: false, msg: "Tipo de interação inválido." };
   const texto = String(entrada.texto ?? "").trim();
-  if (!texto) return { ok: false, msg: "Escreva o que aconteceu." };
+  if (!texto && !entrada.temPrint) return { ok: false, msg: "Escreva o que aconteceu ou cole um print." };
   if (texto.length > LIMITE_TEXTO) return { ok: false, msg: `O texto passou de ${LIMITE_TEXTO} caracteres.` };
   return { ok: true, tipo: entrada.tipo, texto };
 }

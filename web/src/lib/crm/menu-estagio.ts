@@ -1,66 +1,38 @@
-import { destinosPossiveis, motivoSemDestino, podeExcluirComoSpam } from "@/lib/crm/regras";
 import { ROTULO_ESTAGIO } from "@/lib/crm/rotulos";
-import type { Estagio, EstadoAssinatura, Fonte } from "@/lib/crm/tipos";
+import { ESTAGIOS, type Estagio } from "@/lib/crm/tipos";
 
 /**
- * O que o menu de estágio mostra (design doc, tela 4). A regra é a de
- * `regras.ts`; aqui só se decide a forma do menu para cada caso.
+ * O que o menu de estágio mostra (design doc, tela 4, com o movimento livre de
+ * `regras.ts`): os cinco estágios na ordem do funil, o atual marcado. Perdido
+ * abre o diálogo do motivo. "Excluir…" vale para qualquer lead (db/56: excluir
+ * guarda o histórico), então não depende do lead.
  */
 
-export type DestinoMenu = "novo" | "em_contato" | "perdido";
+export type DestinoMenu = Estagio;
 
 export type ItemMenuEstagio =
   | { tipo: "atual"; estagio: Estagio; rotulo: string }
-  | { tipo: "mover"; destino: DestinoMenu; rotulo: string }
-  | { tipo: "reabrir"; rotulo: string };
+  | { tipo: "mover"; destino: DestinoMenu; rotulo: string };
 
 export type MenuEstagioModelo = {
   itens: ItemMenuEstagio[];
-  /** Texto fora do menu, ligado ao item por `aria-describedby` (caso Trial). */
-  explicacao: string | null;
-  /** Sem destino manual: o aviso com cadeado. */
-  bloqueio: string | null;
-  podeExcluir: boolean;
+  /** Nota fora do menu, ligada aos itens por `aria-describedby`. */
+  explicacao: string;
 };
 
-export const EXPLICACAO_TRIAL =
-  "Trial é automático: o card chega aqui quando a conta é criada. À mão, só vai para Perdido.";
+export const EXPLICACAO_AUTOMATICOS =
+  "Trial e Ganho também mudam sozinhos: conta criada vira Trial; assinatura ativada vira Ganho. " +
+  "No computador, também dá para arrastar o card.";
 
-const ORDEM: readonly DestinoMenu[] = ["novo", "em_contato", "perdido"];
-
-function rotuloDestino(d: DestinoMenu): string {
-  return d === "perdido" ? "Perdido…" : ROTULO_ESTAGIO[d];
-}
-
-export function itensMenuEstagio(lead: {
-  status: Estagio;
-  tenantId: string | null;
-  assinaturaEstado: EstadoAssinatura | null;
-  fonte: Fonte;
-  temInteracaoHumana: boolean;
-}): MenuEstagioModelo {
-  const destinos = destinosPossiveis(lead);
-  const podeExcluir = podeExcluirComoSpam(lead);
-  const base = { explicacao: null, bloqueio: null, podeExcluir };
-
-  if (destinos.length === 0) return { ...base, itens: [], bloqueio: motivoSemDestino(lead) };
-
-  if (lead.status === "trial")
-    return {
-      ...base,
-      explicacao: EXPLICACAO_TRIAL,
-      itens: [{ tipo: "mover", destino: "perdido", rotulo: "Perdido… (desistiu no teste)" }],
-    };
-
-  if (destinos.includes("trial"))
-    return { ...base, itens: [{ tipo: "reabrir", rotulo: "Reabrir (volta para Trial)" }] };
-
-  const itens: ItemMenuEstagio[] = [];
-  for (const e of ORDEM) {
-    if (e === lead.status) itens.push({ tipo: "atual", estagio: e, rotulo: ROTULO_ESTAGIO[e] });
-    else if (destinos.includes(e)) itens.push({ tipo: "mover", destino: e, rotulo: rotuloDestino(e) });
-  }
-  return { ...base, itens };
+export function itensMenuEstagio(lead: { status: Estagio }): MenuEstagioModelo {
+  return {
+    explicacao: EXPLICACAO_AUTOMATICOS,
+    itens: ESTAGIOS.map((e) =>
+      e === lead.status
+        ? { tipo: "atual" as const, estagio: e, rotulo: ROTULO_ESTAGIO[e] }
+        : { tipo: "mover" as const, destino: e, rotulo: e === "perdido" ? "Perdido…" : ROTULO_ESTAGIO[e] },
+    ),
+  };
 }
 
 /** Próximo item focado para a tecla; null se a tecla não navega. Gira nas pontas. */

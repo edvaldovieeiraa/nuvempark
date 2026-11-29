@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { createClient } from "@/lib/supabase/server";
 import { registrarAuditoria } from "@/lib/auditoria";
@@ -146,10 +145,13 @@ export async function concluirOnboarding(
     dados: { nome, qtd_vagas: qtdVagas, via: "onboarding" },
   });
 
-  revalidatePath("/painel");
-  revalidatePath("/painel/patios");
-  revalidatePath("/painel/tarifas");
-  revalidatePath("/painel/operadores");
+  // SEM revalidatePath aqui, de propósito. Qualquer revalidação numa Server
+  // Action re-renderiza a rota atual na mesma resposta (server-actions.md,
+  // "single-roundtrip"). Como /painel só mostra o assistente quando não há
+  // pátio, o re-render trocava o assistente pelo dashboard e a tela final
+  // (QR code + código/usuário/senha do operador) sumia antes de ser lida.
+  // As telas afetadas são force-dynamic e não usam cache; o botão "Abrir meu
+  // painel" (concluir → router.refresh) é quem atualiza o /painel.
 
   return {
     ok: true,
