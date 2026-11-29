@@ -288,6 +288,19 @@ describe('resolverAparelho', () => {
     expect(leitura?.filtros).toEqual({ patio_id: 'patio-a', device_uuid: 'dev-1' });
   });
 
+  it.each(['revogado', 'bloqueado', 'pendente'])(
+    'criar_incluso com 23505 e o aparelho %s no pátio: NÃO entra (só o próprio aparelho ativo passa)',
+    async (status) => {
+      const m = montar('criar_incluso', 'slot_incluso_livre', {
+        insertDispositivo: (p) =>
+          p.status === 'ativo' ? { error: { code: '23505', message: 'duplicate' } } : { data: { codigo_pareamento: '5' } },
+        statusNoPatio: status,
+      });
+      const r = await resolverAparelho(m.deps, m.ctx);
+      expect(r).toMatchObject({ ok: false, status: 403, body: { motivo: 'limite_atingido' } });
+    },
+  );
+
   it('criar_incluso com outro erro de banco: 500 e loga', async () => {
     const m = montar('criar_incluso', 'slot_incluso_livre', {
       insertDispositivo: () => ({ error: { code: '42501', message: 'rls' } }),
