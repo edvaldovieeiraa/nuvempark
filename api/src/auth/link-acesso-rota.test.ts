@@ -56,6 +56,8 @@ interface Cenario {
   patio?: { id: string; tenant_id: string; ativo: boolean; codigo_acesso: string | null } | null;
   operador?: { id: string; tenant_id: string; nome: string; usuario: string; ativo: boolean } | null;
   erroBusca?: boolean;
+  /** Tabela cuja leitura falha (erro de banco). */
+  erroEm?: 'tenants' | 'patios' | 'operadores' | 'releitura';
   recusaAparelho?: Recusa;
   emissaoFalha?: boolean;
 }
@@ -66,9 +68,11 @@ function montar(cen: Cenario = {}) {
   let leiturasLink = 0;
 
   const responder = (c: Chamada): Resposta => {
+    if (c.op === 'select' && c.tabela === cen.erroEm) return { error: { message: 'caiu' } };
     if (c.tabela === 'operador_links_acesso' && c.op === 'select') {
       leiturasLink++;
       if (cen.erroBusca) return { error: { message: 'caiu' } };
+      if (leiturasLink > 1 && cen.erroEm === 'releitura') return { error: { message: 'caiu' } };
       if (cen.link === null) return { data: null };
       if (leiturasLink > 1 && cen.linkRelido) return { data: { ...LINK, ...cen.link, ...cen.linkRelido } };
       return { data: { ...LINK, ...cen.link } };
@@ -320,6 +324,35 @@ describe('trocarLinkPorSessao', () => {
     expect(r.status).toBe(500);
     expect(m.erros).toHaveLength(1);
   });
+
+  it.each(['tenants', 'patios', 'operadores'] as const)(
+    'erro de banco ao revalidar (%s): 500, nunca 401 (o app descartaria um link válido)',
+    async (tabela) => {
+      const m = montar({ erroEm: tabela });
+      const r = await trocarLinkPorSessao(m.deps, entrada());
+      expect(r.status).toBe(500);
+      expect(m.ordem).not.toContain('resolverAparelho');
+      expect(m.erros).toHaveLength(1);
+    },
+  );
+
+  it('erro de banco ao reler depois de perder a amarração: 500', async () => {
+    const m = montar({ amarraPega: false, erroEm: 'releitura' });
+    expect((await trocarLinkPorSessao(m.deps, entrada())).status).toBe(500);
+  });
+
+  it('gasto não pegou porque o link foi substituído no meio do caminho: 410 revogado, não "usado"', async () => {
+    const m = montar({ gastoPega: false, linkRelido: { device_uuid: 'dev-1', revogado_em: '2026-11-29T11:59:00Z' } });
+    expect(await trocarLinkPorSessao(m.deps, entrada())).toEqual({
+      status: 410,
+      body: { error: 'link_encerrado', motivo: 'revogado' },
+    });
+  });
+
+  it('gasto não pegou porque o link venceu no meio do caminho: 410 expirado', async () => {
+    const m = montar({ gastoPega: false, linkRelido: { device_uuid: 'dev-1', expira_em: '2026-11-29T11:59:59Z' } });
+    expect((await trocarLinkPorSessao(m.deps, entrada())).body).toMatchObject({ motivo: 'expirado' });
+  });
 });
 
 describe('POST /auth/link — limite por IP real', () => {
@@ -349,6 +382,30 @@ describe('POST /auth/link — limite por IP real', () => {
     for (let i = 0; i < 15; i++) {
       expect((await app.inject({ method: 'GET', url: '/vizinha' })).statusCode).toBe(200);
     }
+    await app.close();
+  });
+
+  it('X-Real-IP de conexão que não vem da própria máquina é ignorado (não dá para escolher o balde)', async () => {
+    const { default: Fastify } = await import('fastify');
+    const { ipReal } = await import('./link-acesso-rota.js');
+    const app = Fastify();
+    app.get('/ip', async (req) => ({ ip: ipReal(req) }));
+
+    const ip = async (remoteAddress: string, xRealIp?: string) =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/ip',
+          remoteAddress,
+          headers: xRealIp ? { 'x-real-ip': xRealIp } : {},
+        })
+      ).json().ip;
+
+    expect(await ip('127.0.0.1', '200.1.1.1')).toBe('200.1.1.1'); // nginx local: vale
+    expect(await ip('::1', '2804:14c::1')).toBe('2804:14c::1');
+    expect(await ip('10.8.0.5', '200.1.1.1')).toBe('10.8.0.5'); // de fora: ignora
+    expect(await ip('127.0.0.1', 'nao-e-ip')).toBe('127.0.0.1'); // lixo: ignora
+    expect(await ip('127.0.0.1')).toBe('127.0.0.1');
     await app.close();
   });
 });

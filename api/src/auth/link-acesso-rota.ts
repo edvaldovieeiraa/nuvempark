@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import { admin, tenantClient } from '../supabase.js';
 import { resolveAssinaturaStatus } from '../lib/assinatura.js';
@@ -63,20 +64,29 @@ export async function trocarLinkPorSessao(deps: DepsLink, entrada: EntradaLink):
 
   if (!tokenLinkValido(token)) return LINK_INVALIDO;
 
-  // 1) Busca pelo hash.
-  const lerLink = () =>
-    db.from('operador_links_acesso').select(COLUNAS_LINK).eq('token_hash', hashTokenLink(token)).maybeSingle();
+  // Erro de banco NUNCA vira 401/410: o app descarta o link nesses códigos, e
+  // uma falha passageira não pode custar um link válido ao operador.
+  const lerLink = async (): Promise<LinkAcessoRow | null | 'erro'> => {
+    const r = await db
+      .from('operador_links_acesso')
+      .select(COLUNAS_LINK)
+      .eq('token_hash', hashTokenLink(token))
+      .maybeSingle();
+    if (r.error) {
+      log.error({ err: r.error }, 'falha ao ler operador_links_acesso');
+      return 'erro';
+    }
+    return r.data as LinkAcessoRow | null;
+  };
 
+  // 1) Busca pelo hash.
   const lido = await lerLink();
-  if (lido.error) {
-    log.error({ err: lido.error }, 'falha ao ler operador_links_acesso');
-    return FALHA;
-  }
-  let link = lido.data as LinkAcessoRow | null;
-  if (!link) return LINK_INVALIDO;
+  if (lido === 'erro') return FALHA;
+  if (!lido) return LINK_INVALIDO;
+  const link = lido;
 
   // 2) Avalia.
-  let avaliacao = avaliarLink(link, deviceUuid, deps.agora());
+  const avaliacao = avaliarLink(link, deviceUuid, deps.agora());
   if (!avaliacao.ok) return encerrado(avaliacao.motivo);
 
   // 3) Amarra ao aparelho. Se outra chamada amarrou antes, relê: pode ter sido
@@ -95,55 +105,63 @@ export async function trocarLinkPorSessao(deps: DepsLink, entrada: EntradaLink):
     }
     if (!amarra.data) {
       const relido = await lerLink();
-      link = relido.data as LinkAcessoRow | null;
-      if (!link) return LINK_INVALIDO;
-      avaliacao = avaliarLink(link, deviceUuid, deps.agora());
-      if (!avaliacao.ok) return encerrado(avaliacao.motivo);
-      if (avaliacao.amarrar) return encerrado('outro_aparelho');
+      if (relido === 'erro') return FALHA;
+      if (!relido) return LINK_INVALIDO;
+      const reavaliacao = avaliarLink(relido, deviceUuid, deps.agora());
+      if (!reavaliacao.ok) return encerrado(reavaliacao.motivo);
+      if (reavaliacao.amarrar) return encerrado('outro_aparelho');
     }
   }
 
-  // 4) Revalida rede, pátio e operador.
-  const [{ data: tenant }, { data: patio }, { data: operador }] = [
-    await db.from('tenants').select('id, nome, ativo').eq('id', link.tenant_id).maybeSingle(),
-    await db
-      .from('patios')
-      .select('id, tenant_id, ativo, codigo_acesso')
-      .eq('id', link.patio_id)
-      .maybeSingle(),
-    await db
-      .from('operadores')
-      .select('id, tenant_id, nome, usuario, ativo')
-      .eq('id', link.operador_id)
-      .maybeSingle(),
-  ] as const;
+  // 4) Revalida rede, pátio e operador (algo pode ter mudado desde a geração).
+  const [lidaRede, lidoPatio, lidoOperador] = await Promise.all([
+    db.from('tenants').select('id, nome, ativo').eq('id', link.tenant_id).maybeSingle(),
+    db.from('patios').select('id, tenant_id, ativo, codigo_acesso').eq('id', link.patio_id).maybeSingle(),
+    db.from('operadores').select('id, tenant_id, nome, usuario, ativo').eq('id', link.operador_id).maybeSingle(),
+  ]);
+  const erroRevalidacao = lidaRede.error ?? lidoPatio.error ?? lidoOperador.error;
+  if (erroRevalidacao) {
+    log.error({ err: erroRevalidacao }, 'falha ao revalidar rede/pátio/operador do link');
+    return FALHA;
+  }
 
-  const t = tenant as { id: string; nome: string; ativo: boolean } | null;
-  const p = patio as { id: string; tenant_id: string; ativo: boolean; codigo_acesso: string | null } | null;
-  const o = operador as { id: string; tenant_id: string; nome: string; usuario: string; ativo: boolean } | null;
+  const rede = lidaRede.data as { id: string; nome: string; ativo: boolean } | null;
+  const patio = lidoPatio.data as { id: string; tenant_id: string; ativo: boolean; codigo_acesso: string | null } | null;
+  const operador = lidoOperador.data as {
+    id: string;
+    tenant_id: string;
+    nome: string;
+    usuario: string;
+    ativo: boolean;
+  } | null;
 
-  if (!t || !p || !o || p.tenant_id !== link.tenant_id || o.tenant_id !== link.tenant_id) {
+  if (!rede || !patio || !operador || patio.tenant_id !== link.tenant_id || operador.tenant_id !== link.tenant_id) {
     return LINK_INVALIDO;
   }
-  if (!t.ativo || !p.ativo) {
+  // Diferente do login por senha (401 "Código do pátio ou credenciais
+  // inválidos"): aqui ninguém digitou código, então a mensagem diz o que houve.
+  if (!rede.ativo || !patio.ativo) {
     return { status: 403, body: { error: 'Este pátio não está ativo. Fale com o gestor.' } };
   }
-  if (!o.ativo) {
+  if (!operador.ativo) {
     return { status: 403, body: { error: 'Operador inativo. Contate o supervisor.' } };
   }
 
   // 5) Mesma regra de aparelho do login por senha, fixada no pátio do link.
   const ctx: ContextoSessao = {
-    tenant: { id: t.id, nome: t.nome },
-    operador: { id: o.id, nome: o.nome, usuario: o.usuario },
-    patioFixoId: p.id,
+    tenant: { id: rede.id, nome: rede.nome },
+    operador: { id: operador.id, nome: operador.nome, usuario: operador.usuario },
+    patioFixoId: patio.id,
     aparelho,
     ip,
   };
   const aprovado = await deps.resolverAparelho(deps.sessao, ctx);
   if (!aprovado.ok) return { status: aprovado.status, body: aprovado.body };
 
-  // 6) Gasta antes de emitir.
+  // 6) Gasta antes de emitir. Se não pegar a linha, relê para dizer o motivo
+  //    certo: outra chamada gastou (usado), ou o link foi substituído ou venceu
+  //    no meio do caminho. Nesse caso raro o aparelho já ficou registrado em
+  //    resolverAparelho, sem sessão nova — o operador pede outro link.
   const agoraIso = deps.agora().toISOString();
   const gasto = await db
     .from('operador_links_acesso')
@@ -158,11 +176,17 @@ export async function trocarLinkPorSessao(deps: DepsLink, entrada: EntradaLink):
     log.error({ err: gasto.error }, 'falha ao gastar o link de acesso');
     return FALHA;
   }
-  if (!gasto.data) return encerrado('usado');
+  if (!gasto.data) {
+    const relido = await lerLink();
+    if (relido === 'erro') return FALHA;
+    if (!relido) return LINK_INVALIDO;
+    const reavaliacao = avaliarLink(relido, deviceUuid, deps.agora());
+    return encerrado(reavaliacao.ok ? 'usado' : reavaliacao.motivo);
+  }
 
   // 7) Emite.
   try {
-    const body = await deps.emitirSessao(deps.sessao, ctx, aprovado, p.codigo_acesso ?? '');
+    const body = await deps.emitirSessao(deps.sessao, ctx, aprovado, patio.codigo_acesso ?? '');
     return { status: 200, body };
   } catch (e) {
     log.error({ err: e }, 'falha ao emitir sessão depois de gastar o link');
@@ -185,11 +209,19 @@ const linkSchema = z.object({
  * aceita conexão da Cloudflare, restaura o IP do `CF-Connecting-IP` e grava
  * em `X-Real-IP` por cima do que o cliente mandar. Sem `trustProxy`, o
  * `req.ip` é o do nginx (127.0.0.1) e o limite valeria para todo mundo junto.
+ *
+ * O cabeçalho só vale quando a conexão vem da própria máquina (o nginx) e
+ * contém um IP de verdade. Quem alcançasse a porta 8091 por outro caminho
+ * (hoje o ufw barra) poderia, de outro modo, escolher o próprio IP: zerar o
+ * limite ou encher o balde de outra pessoa.
  */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
 export function ipReal(req: FastifyRequest): string {
+  if (!LOOPBACK.has(req.socket.remoteAddress ?? '')) return req.ip;
   const h = req.headers['x-real-ip'];
-  const v = Array.isArray(h) ? h[0] : h;
-  return v?.trim() || req.ip;
+  const v = (Array.isArray(h) ? h[0] : h)?.trim();
+  return v && isIP(v) !== 0 ? v : req.ip;
 }
 
 /** Registra a rota. Precisa do @fastify/rate-limit registrado no escopo (global: false). */

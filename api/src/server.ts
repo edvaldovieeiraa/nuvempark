@@ -22,6 +22,9 @@ import { ticketsAbertosRoutes } from './routes/tickets-abertos.js';
  * Prefixo de todas as rotas: /api/mobile/v1/patio (paridade com o app atual).
  */
 const app = Fastify({
+  // O logger do Fastify NÃO grava o corpo das requisições — e não pode passar
+  // a gravar: POST /auth/link leva no corpo um token de login (link de acesso)
+  // e POST /auth/login leva a senha. Para depurar, logue campos escolhidos.
   logger: { level: env.NODE_ENV === 'production' ? 'info' : 'debug' },
   bodyLimit: 10 * 1024 * 1024, // 10 MB (fotos)
 });
