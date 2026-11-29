@@ -73,6 +73,11 @@ describe("dimensoesDoCabecalho", () => {
     expect(dimensoesDoCabecalho(bytes([0xff, 0xd8, 0xff, 0xd9]), "image/jpeg")).toBeNull();
     expect(dimensoesDoCabecalho(bytes("RIFF", u32le(4), "WEBP", "ABCD"), "image/webp")).toBeNull();
   });
+  it("recusa lado acima de 4096 (o navegador nunca manda mais que 2560)", () => {
+    expect(dimensoesDoCabecalho(vp8l(4096, 100), "image/webp")).toEqual({ largura: 4096, altura: 100 });
+    expect(dimensoesDoCabecalho(vp8l(4097, 100), "image/webp")).toBeNull();
+    expect(dimensoesDoCabecalho(vp8l(100, 16000), "image/webp")).toBeNull();
+  });
 });
 
 describe("dimensoesReduzidas", () => {

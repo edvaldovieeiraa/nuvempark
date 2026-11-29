@@ -112,6 +112,27 @@ function PainelAberto({
   const [excluindo, comecarExclusao] = useTransition();
   const [restaurando, comecarRestauracao] = useTransition();
   const btnExcluirRef = useRef<HTMLButtonElement>(null);
+  const toast = useToast();
+  // Rascunho da nota (prints colados, envio em curso): fechar não pode
+  // largar arquivos pela metade nem jogar prints fora sem perguntar.
+  const rascunhoRef = useRef({ enviando: false, prints: 0 });
+  const [descartar, setDescartar] = useState<null | (() => void)>(null);
+  function guardarFechar(fechar: () => void) {
+    return () => {
+      if (rascunhoRef.current.enviando) {
+        toast.erro("Espere o envio dos prints terminar.");
+        return;
+      }
+      if (rascunhoRef.current.prints > 0) {
+        setDescartar(() => fechar);
+        return;
+      }
+      fechar();
+    };
+  }
+  const aoEstadoDoForm = (e: { enviando: boolean; prints: number }) => {
+    rascunhoRef.current = e;
+  };
   const [menuAberto, setMenuAberto] = useState(false);
   const [btnEstagio, setBtnEstagio] = useState<HTMLButtonElement | null>(null);
   const [folhaEstagio, setFolhaEstagio] = useState(false);
@@ -294,7 +315,7 @@ function PainelAberto({
   return (
     <Folha
       aberta
-      onFechar={onFechar}
+      onFechar={guardarFechar(onFechar)}
       titulo={lead.nome}
       cabecalho={cabecalho}
       rodape={rodape}
@@ -332,7 +353,7 @@ function PainelAberto({
         {!celular && !excluido && (
           <section aria-label="Registrar interação" className="flex flex-col gap-2">
             <h3 className={SECAO_TITULO}>Registrar interação</h3>
-            <FormInteracao lead={lead} onRegistrado={mudou} />
+            <FormInteracao lead={lead} onRegistrado={mudou} onEstado={aoEstadoDoForm} />
           </section>
         )}
 
@@ -340,6 +361,7 @@ function PainelAberto({
         <LinhaDoTempo
           key={`${lead.estagioEm}-${lead.temperatura ?? ""}-${lead.excluidoEm ?? ""}-${versao}`}
           leadId={lead.id}
+          nomeLead={lead.nome}
           somenteLeitura={excluido}
         />
 
@@ -350,6 +372,24 @@ function PainelAberto({
 
         {lead.tenantId && <CartaoRede lead={lead} agoraD={agoraD} />}
       </div>
+
+      {descartar && (
+        // Portal próprio, aberto depois das folhas: no celular a folha de
+        // "Registrar interação" deixa o painel inteiro inerte.
+        <ConfirmarAcao
+          titulo="Descartar a nota e os prints?"
+          descricao="Os prints colados ainda não foram salvos e vão se perder."
+          rotuloConfirmar="Descartar"
+          pendente={false}
+          onCancelar={() => setDescartar(null)}
+          onConfirmar={() => {
+            const fechar = descartar;
+            setDescartar(null);
+            rascunhoRef.current = { enviando: false, prints: 0 };
+            fechar();
+          }}
+        />
+      )}
 
       {celular && !excluido && (
         <Folha
@@ -373,13 +413,14 @@ function PainelAberto({
       {celular && !excluido && (
         <Folha
           aberta={folhaInteracao}
-          onFechar={() => setFolhaInteracao(false)}
+          onFechar={guardarFechar(() => setFolhaInteracao(false))}
           titulo="Registrar interação"
           focoInicial={textoInteracaoRef}
           focoAoFechar={btnBarraInteracao}
         >
           <FormInteracao
             lead={lead}
+            onEstado={aoEstadoDoForm}
             refTexto={textoInteracaoRef}
             onRegistrado={() => {
               setFolhaInteracao(false);

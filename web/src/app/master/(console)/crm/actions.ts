@@ -226,7 +226,8 @@ export async function removerAnexoCrm(anexoId: string): Promise<Resultado> {
     .eq("id", anexoId)
     .maybeSingle();
   const a = anexo as { caminho: string; interacao_id: string } | null;
-  if (!a) return { ok: false, msg: "Print não encontrado. Recarregue." };
+  // Já removido (duplo clique, outra aba): o que a pessoa pediu já está feito.
+  if (!a) return { ok: true, msg: "Print removido." };
   const { data: inter } = await sb.from("lead_interacoes").select("lead_id").eq("id", a.interacao_id).maybeSingle();
   const leadId = (inter as { lead_id: string } | null)?.lead_id;
   if (!leadId) return { ok: false, msg: "Print não encontrado. Recarregue." };
