@@ -50,6 +50,7 @@ export function LinhaDoTempo({
   const [linkVencido, setLinkVencido] = useState(false);
   const [vendo, setVendo] = useState<{ item: InteracaoCrm; indice: number } | null>(null);
   const miniaturasRef = useRef(new Map<string, HTMLButtonElement>());
+  const focoAposRef = useRef<{ itemId: string; indice: number } | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -93,14 +94,23 @@ export function LinhaDoTempo({
 
   function fecharVisualizador(item: InteracaoCrm, indice: number | null) {
     setVendo(null);
-    // O foco volta à miniatura vista (ou à que ficou no lugar dela).
-    requestAnimationFrame(() => {
-      const restantes = estado.fase === "pronto" ? (estado.itens.find((i) => i.id === item.id)?.anexos ?? []) : [];
-      const alvo = restantes[Math.min(indice ?? 0, restantes.length - 1)];
-      const botao = alvo ? miniaturasRef.current.get(alvo.id) : null;
-      (botao ?? document.getElementById(`${id}-item-${item.id}`))?.focus({ preventScroll: true });
-    });
+    focoAposRef.current = { itemId: item.id, indice: indice ?? 0 };
   }
+
+  // O foco volta à miniatura vista (ou à que ficou no lugar dela, ou à nota).
+  // Num efeito, e não num requestAnimationFrame: remover roda numa transição,
+  // e o rAF disparava antes de a lista nova entrar na tela, focando a
+  // miniatura que ia sumir (o foco caía no <body>).
+  useEffect(() => {
+    const focoApos = focoAposRef.current;
+    if (!focoApos) return;
+    focoAposRef.current = null;
+    const restantes =
+      estado.fase === "pronto" ? (estado.itens.find((i) => i.id === focoApos.itemId)?.anexos ?? []) : [];
+    const alvo = restantes[Math.min(focoApos.indice, restantes.length - 1)];
+    const botao = alvo ? miniaturasRef.current.get(alvo.id) : null;
+    (botao?.isConnected ? botao : document.getElementById(`${id}-item-${focoApos.itemId}`))?.focus({ preventScroll: true });
+  });
 
   function verAnteriores() {
     if (estado.fase !== "pronto" || estado.itens.length === 0) return;
