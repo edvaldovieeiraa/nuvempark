@@ -133,6 +133,10 @@ class RegraHorario {
     if (hhmm is! String) return null;
     final p = hhmm.split(':');
     if (p.length != 2) return null;
+    // Mesmo critério do motor TS (API e painel): só dígitos, com sinal
+    // opcional. O int.tryParse aceitaria " 08", "08 " e "0x0A", e o app
+    // cobraria por uma regra que o QR e o simulador descartam.
+    if (!_inteiro.hasMatch(p[0]) || !_inteiro.hasMatch(p[1])) return null;
     final h = int.tryParse(p[0]);
     final mi = int.tryParse(p[1]);
     if (h == null || mi == null || h < 0 || h > 24 || mi < 0 || mi > 59) {
@@ -141,6 +145,8 @@ class RegraHorario {
     if (h == 24 && mi != 0) return null; // só 24:00 (= meia-noite)
     return (h * 60 + mi) % (24 * 60);
   }
+
+  static final RegExp _inteiro = RegExp(r'^[+-]?\d+$');
 
   static int _centavos(num reais) => (reais * 100).round();
 }
