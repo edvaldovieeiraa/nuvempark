@@ -115,6 +115,8 @@ interface Cenario {
   /** Resposta da insert em dispositivos (incluso/cortesia/pendente). */
   insertDispositivo?: (payload: Record<string, unknown>) => Resposta;
   codigoAtual?: string | null;
+  /** Status do aparelho já gravado neste pátio (leitura depois do 23505). */
+  statusNoPatio?: string;
   /** Aparelho já conhecido com o mesmo android_id (reinstalação). */
   candidatoAndroid?: { id: string; device_uuid: string } | null;
   /** Resposta do update que costura o device_uuid novo no merge. */
@@ -146,7 +148,12 @@ function montar(
             : [],
         };
       }
-      return { data: { codigo_pareamento: cen.codigoAtual === undefined ? '222222' : cen.codigoAtual } };
+      return {
+        data: {
+          codigo_pareamento: cen.codigoAtual === undefined ? '222222' : cen.codigoAtual,
+          status: cen.statusNoPatio ?? 'pendente',
+        },
+      };
     }
     if (c.tabela === 'dispositivos' && c.op === 'update' && 'id' in c.filtros) {
       return cen.updateMerge ?? { data: { device_uuid: c.payload?.device_uuid } };
@@ -264,6 +271,21 @@ describe('resolverAparelho', () => {
     });
     expect(insertsDispositivo(m.tenant).map((p) => p?.status)).toEqual(['ativo', 'pendente']);
     expect(eventos(m.tenant)).toEqual(['login_negado:limite_atingido']);
+  });
+
+  it('criar_incluso com 23505 do PRÓPRIO aparelho (toque duplo, a outra chamada já o gravou ativo): entra', async () => {
+    const m = montar('criar_incluso', 'slot_incluso_livre', {
+      insertDispositivo: () => ({ error: { code: '23505', message: 'duplicate' } }),
+      statusNoPatio: 'ativo',
+    });
+    const r = await resolverAparelho(m.deps, m.ctx);
+    await flush();
+    expect(r).toMatchObject({ ok: true });
+    // Não vira pendente nem grava login_negado: é o mesmo aparelho, já liberado.
+    expect(insertsDispositivo(m.tenant).map((p) => p?.status)).toEqual(['ativo']);
+    expect(eventos(m.tenant)).toEqual(['login_ok:']);
+    const leitura = m.tenant.find((c) => c.tabela === 'dispositivos' && c.op === 'select');
+    expect(leitura?.filtros).toEqual({ patio_id: 'patio-a', device_uuid: 'dev-1' });
   });
 
   it('criar_incluso com outro erro de banco: 500 e loga', async () => {

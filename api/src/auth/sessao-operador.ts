@@ -285,6 +285,33 @@ export async function resolverAparelho(
           app_versao,
         }),
       );
+      // Corrida do PRÓPRIO aparelho (toque duplo no link ou no "Entrar"): a
+      // outra chamada já o gravou ativo neste pátio e o insert bateu no
+      // device_uuid único. Não é limite atingido — segue como permitir.
+      let mesmoAparelhoJaAtivo = false;
+      if (insErr?.code === UNIQUE_VIOLATION) {
+        const { data: atual } = await db
+          .from('dispositivos')
+          .select('status')
+          .eq('patio_id', bindPatioId)
+          .eq('device_uuid', device_uuid)
+          .maybeSingle();
+        mesmoAparelhoJaAtivo = (atual as { status?: string } | null)?.status === 'ativo';
+      }
+      if (mesmoAparelhoJaAtivo) {
+        registrarEvento(db, {
+          patioId: bindPatioId,
+          tenantId: tenant.id,
+          deviceUuid: device_uuid,
+          operadorId: operador.id,
+          evento: 'login_ok',
+          fabricante,
+          modelo,
+          appVersao: app_versao,
+          ip,
+        });
+        return { ok: true, patios, assinaturaEstado };
+      }
       if (insErr) {
         // Corrida: dois aparelhos num pátio vazio. O índice único parcial
         // uq_dispositivo_incluso_por_patio barra o 2º → cai em pendente.
