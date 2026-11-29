@@ -4,6 +4,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { env, corsOrigins } from './env.js';
 import { authRoutes } from './auth/routes.js';
+import { linkAcessoRoutes } from './auth/link-acesso-rota.js';
 import { bootstrapRoutes } from './routes/bootstrap.js';
 import { syncRoutes } from './routes/sync.js';
 import { dispositivoRoutes } from './routes/dispositivo.js';
@@ -35,7 +36,12 @@ app.get('/health', async () => ({ ok: true, service: 'nuvempark-api' }));
 const PREFIX = '/api/mobile/v1/patio';
 await app.register(
   async (scope) => {
+    // Rate limit só em quem pede (`config.rateLimit`): hoje, só o /auth/link.
+    // As demais rotas mobile seguem sem limite (ver o comentário do grupo
+    // público abaixo); `global: false` garante que nenhuma herda.
+    await scope.register(rateLimit, { global: false });
     await authRoutes(scope);
+    await linkAcessoRoutes(scope);
     await bootstrapRoutes(scope);
     await syncRoutes(scope);
     await dispositivoRoutes(scope);
