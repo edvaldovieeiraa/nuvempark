@@ -94,6 +94,16 @@ function cabecalhosDescoberta(caminho: string) {
 const nextConfig: NextConfig = {
   async headers() {
     return [
+      {
+        // Página do link de acesso: o token vai no fragmento e nunca deve
+        // vazar por Referer para os sites das lojas, nem a página ser indexada.
+        source: "/entrar",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
       ...PAGINAS_MARKDOWN.map((caminho) => ({
         source: caminho,
         headers: cabecalhosDescoberta(caminho),
@@ -180,6 +190,13 @@ const nextConfig: NextConfig = {
         destination: "/api/agentes/api-catalog",
       },
       { source: "/.well-known/agents.md", destination: "/api/agentes/guia" },
+      // Verificação de domínio do app (link de acesso do operador): ver
+      // lib/verificacao-app.ts. Sem redirect, ou a Apple e o Google recusam.
+      { source: "/.well-known/assetlinks.json", destination: "/api/well-known/assetlinks" },
+      {
+        source: "/.well-known/apple-app-site-association",
+        destination: "/api/well-known/aasa",
+      },
     ];
   },
 
