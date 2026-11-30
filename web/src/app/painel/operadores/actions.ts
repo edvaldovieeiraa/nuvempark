@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { createClient } from "@/lib/supabase/server";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { criarLinkAcesso } from "@/lib/link-acesso-servidor";
+import { linkAcessoLiberado } from "@/lib/link-acesso";
 
 export type Resultado = { ok: boolean; msg: string } | null;
 
@@ -96,4 +99,68 @@ export async function alternarAtivo(
     ok: true,
     msg: ativoAtual ? "Operador desativado." : "Operador reativado.",
   };
+}
+
+export type ResultadoLinkAcesso =
+  | { ok: true; url: string; expiraEm: string; operadorNome: string; patioNome: string }
+  | { ok: false; msg: string };
+
+/**
+ * Gera o link de acesso de um operador num pátio (spec link-acesso-operador,
+ * req. 6). Confere com a sessão do gestor (RLS) que operador e pátio são da
+ * rede dele e estão ligados; só então grava com o cliente admin, porque a
+ * tabela é fechada para anon/authenticated.
+ *
+ * SEM revalidatePath, de propósito: qualquer revalidação re-renderiza a página
+ * atual na mesma resposta, e o quadro com o QR fecharia sozinho (o mesmo bug
+ * da tela final do assistente).
+ */
+export async function gerarLinkAcesso(
+  operadorId: string,
+  patioId: string,
+): Promise<ResultadoLinkAcesso> {
+  const sb = await createClient();
+  const {
+    data: { user },
+  } = await sb.auth.getUser();
+  const tenantId = (user?.app_metadata as { tenant_id?: string })?.tenant_id;
+  if (!user || !tenantId) return { ok: false, msg: "Sessão sem rede vinculada." };
+  if (!linkAcessoLiberado(tenantId)) {
+    return { ok: false, msg: "O link de acesso ainda não está disponível para a sua rede." };
+  }
+
+  const [{ data: operador }, { data: vinculo }, { data: patio }] = await Promise.all([
+    sb.from("operadores").select("id, nome, ativo").eq("id", operadorId).maybeSingle(),
+    sb
+      .from("operador_patios")
+      .select("operador_id")
+      .eq("operador_id", operadorId)
+      .eq("patio_id", patioId)
+      .maybeSingle(),
+    sb.from("patios").select("id, nome, ativo").eq("id", patioId).maybeSingle(),
+  ]);
+
+  if (!operador || !patio || !vinculo) return { ok: false, msg: "Operador ou pátio não encontrado." };
+  if (!operador.ativo) return { ok: false, msg: "Ative o operador antes de mandar o link." };
+  if (!patio.ativo) return { ok: false, msg: "Este pátio está desativado." };
+
+  const r = await criarLinkAcesso(createAdminClient(), {
+    tenantId,
+    operadorId,
+    patioId,
+    origem: "operadores",
+    criadoPor: user.id,
+  });
+  if (!r.ok) return { ok: false, msg: "Não foi possível gerar o link. Tente de novo." };
+
+  await registrarAuditoria({
+    modulo: "operadores",
+    acao: "gerou_link_acesso",
+    patioId,
+    descricao: `Gerou link de acesso ao app para "${operador.nome}" no pátio "${patio.nome}"`,
+    // Nunca o link nem o token: o link é uma credencial de login.
+    dados: { operador_id: operadorId, expira_em: r.expiraEm },
+  });
+
+  return { ok: true, url: r.url, expiraEm: r.expiraEm, operadorNome: operador.nome, patioNome: patio.nome };
 }
