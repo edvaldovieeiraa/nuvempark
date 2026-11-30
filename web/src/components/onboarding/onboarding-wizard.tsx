@@ -30,6 +30,9 @@ import {
   type ResultadoOnboarding,
 } from "@/app/painel/onboarding/actions";
 import { useToast } from "@/components/ui/toast";
+import type { Simulacao } from "@/lib/simulador/cookie";
+import { apagarSimulacao, lerSimulacaoDoNavegador } from "@/lib/simulador/cookie-navegador";
+import { brl, duracao } from "@/lib/simulador/limites";
 
 const CHAVE_ADIADO = "np-onboarding-adiado";
 
@@ -116,7 +119,14 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
 
   // estado dos formulários
   const [patioNome, setPatioNome] = useState("");
-  const [vagas, setVagas] = useState("");
+  /**
+   * Tabela trazida do simulador do site (cookie `np_simulacao`), já validada.
+   * Lida no inicializador: o Wizard só monta no navegador (o portão espera o
+   * `pronto` do efeito), então não há HTML do servidor para divergir. Sem
+   * cookie, ou adulterado, nada muda (spec req. 24, 26; edge 10).
+   */
+  const [importada, setImportada] = useState<Simulacao | null>(() => lerSimulacaoDoNavegador());
+  const [vagas, setVagas] = useState(() => (importada && importada.vagas > 0 ? String(importada.vagas) : ""));
   const [usarTarifa, setUsarTarifa] = useState(true);
   const [primeiraHora, setPrimeiraHora] = useState("10,00");
   const [horaAdicional, setHoraAdicional] = useState("5,00");
@@ -128,8 +138,12 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
   const [opUsuario, setOpUsuario] = useState("");
   const [opSenha, setOpSenha] = useState("");
   const [verSenha, setVerSenha] = useState(false);
+  const usarOutraTabela = () => {
+    setImportada(null);
+    apagarSimulacao();
+  };
 
-  const num = (s: string) => Number(s.replace(/\./g, "").replace(",", ".")) || 0;
+  const num =(s: string) => Number(s.replace(/\./g, "").replace(",", ".")) || 0;
 
   const ir = (proxima: Tela, dir: number) => {
     setDirecao(dir);
@@ -139,7 +153,7 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
   const validarPasso = (): string | null => {
     if (tela === 1 && patioNome.trim().length < 2)
       return "Dê um nome ao seu estacionamento.";
-    if (tela === 2 && usarTarifa && num(primeiraHora) <= 0)
+    if (tela === 2 && usarTarifa && !importada && num(primeiraHora) <= 0)
       return "Informe o valor da primeira hora (ou pule esta etapa).";
     if (tela === 4 && usarOperador) {
       if (!opNome.trim() || !opUsuario.trim())
@@ -179,13 +193,22 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
 
     const dados: DadosOnboarding = {
       patio: { nome: patioNome.trim(), qtdVagas: Math.max(0, Number(vagas) || 0) },
-      tarifa: usarTarifa
-        ? {
-            primeiraHora: num(primeiraHora),
-            horaAdicional: num(horaAdicional),
-            toleranciaMinutos: Number(tolerancia) || 0,
-          }
-        : undefined,
+      tarifa: !usarTarifa
+        ? undefined
+        : importada
+          ? {
+              primeiraHora: importada.fiValor,
+              horaAdicional: importada.faValor,
+              toleranciaMinutos: importada.tolerancia,
+              fracaoInicialMinutos: importada.fiMin,
+              fracaoAdicionalMinutos: importada.faMin,
+              tetoDiaria: importada.teto,
+            }
+          : {
+              primeiraHora: num(primeiraHora),
+              horaAdicional: num(horaAdicional),
+              toleranciaMinutos: Number(tolerancia) || 0,
+            },
       impressao: {
         cabecalho: cabecalho.split(/\r?\n/),
         rodape: rodape.split(/\r?\n/),
@@ -201,6 +224,7 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
         toast.erro("Não deu certo", r.msg);
         return;
       }
+      apagarSimulacao(); // req. 27: a tabela já foi usada (ou pulada)
       setResultado(r);
       ir("sucesso", 1);
     });
@@ -354,29 +378,35 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
                   titulo="Quanto custa estacionar?"
                   texto="O app calcula o valor sozinho na saída — sem conta de cabeça do operador."
                 />
-                <div className="mt-5 grid grid-cols-2 gap-4">
-                  <Campo rotulo="Primeira hora">
-                    <CampoMoeda valor={primeiraHora} aoMudar={setPrimeiraHora} autoFocus />
-                  </Campo>
-                  <Campo rotulo="Hora adicional">
-                    <CampoMoeda valor={horaAdicional} aoMudar={setHoraAdicional} />
-                  </Campo>
-                </div>
-                <div className="mt-4">
-                  <Campo rotulo="Tolerância de saída (minutos)">
-                    <input
-                      value={tolerancia}
-                      onChange={(e) => setTolerancia(e.target.value.replace(/\D/g, ""))}
-                      inputMode="numeric"
-                      className={inputCls}
-                    />
-                    <Dica>
-                      Até esse tempo, o cliente sai sem pagar. Teto de diária,
-                      pernoite e preço por tipo de veículo você ajusta depois em{" "}
-                      <b>Cadastros → Tarifas</b>.
-                    </Dica>
-                  </Campo>
-                </div>
+                {importada ? (
+                  <TabelaImportada t={importada} aoTrocar={usarOutraTabela} />
+                ) : (
+                  <>
+                    <div className="mt-5 grid grid-cols-2 gap-4">
+                      <Campo rotulo="Primeira hora">
+                        <CampoMoeda valor={primeiraHora} aoMudar={setPrimeiraHora} autoFocus />
+                      </Campo>
+                      <Campo rotulo="Hora adicional">
+                        <CampoMoeda valor={horaAdicional} aoMudar={setHoraAdicional} />
+                      </Campo>
+                    </div>
+                    <div className="mt-4">
+                      <Campo rotulo="Tolerância de saída (minutos)">
+                        <input
+                          value={tolerancia}
+                          onChange={(e) => setTolerancia(e.target.value.replace(/\D/g, ""))}
+                          inputMode="numeric"
+                          className={inputCls}
+                        />
+                        <Dica>
+                          Até esse tempo, o cliente sai sem pagar. Teto de diária,
+                          pernoite e preço por tipo de veículo você ajusta depois em{" "}
+                          <b>Cadastros → Tarifas</b>.
+                        </Dica>
+                      </Campo>
+                    </div>
+                  </>
+                )}
                 <Pular
                   onClick={() => {
                     setUsarTarifa(false);
@@ -674,6 +704,39 @@ function CampoMoeda({
         inputMode="decimal"
         className={`${inputCls} pl-10 font-bold tabular-nums`}
       />
+    </div>
+  );
+}
+
+/** Resumo da tabela que veio do simulador do site (spec req. 24). */
+function TabelaImportada({ t, aoTrocar }: { t: Simulacao; aoTrocar: () => void }) {
+  const linhas: [string, string][] = [
+    [t.fiMin === 60 ? "Primeira hora" : `Primeiros ${duracao(t.fiMin)}`, brl(t.fiValor)],
+    [t.faMin === 60 ? "Cada hora a mais" : `Cada ${duracao(t.faMin)} a mais`, brl(t.faValor)],
+    ["Tolerância", t.tolerancia > 0 ? `${t.tolerancia} min` : "Sem tolerância"],
+    ["Diária máxima", t.teto > 0 ? brl(t.teto) : "Sem diária máxima"],
+  ];
+  return (
+    <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
+      <p className="text-sm font-bold text-brand-800">Trouxemos a tabela da calculadora</p>
+      <dl className="mt-3 divide-y divide-brand-100">
+        {linhas.map(([rotulo, valor]) => (
+          <div key={rotulo} className="flex items-baseline justify-between gap-4 py-2 text-sm">
+            <dt className="text-texto-2">{rotulo}</dt>
+            <dd className="font-bold tabular-nums">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs text-texto-2">
+        Pernoite e preço por tipo de veículo você ajusta depois em <b>Cadastros → Tarifas</b>.
+      </p>
+      <button
+        type="button"
+        onClick={aoTrocar}
+        className="mt-3 text-sm font-semibold text-brand-700 hover:text-brand-800 underline underline-offset-2"
+      >
+        Usar outra tabela
+      </button>
     </div>
   );
 }

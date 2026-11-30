@@ -6,15 +6,16 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { criarLinkAcesso } from "@/lib/link-acesso-servidor";
 import { linkAcessoLiberado } from "@/lib/link-acesso";
+import { mapearTarifa, type TarifaOnboarding } from "@/lib/simulador/tarifa-onboarding";
 
 export type DadosOnboarding = {
   patio: { nome: string; qtdVagas: number };
-  /** Tarifa simplificada (opcional — o gestor pode pular e criar depois). */
-  tarifa?: {
-    primeiraHora: number;
-    horaAdicional: number;
-    toleranciaMinutos: number;
-  };
+  /**
+   * Tarifa (opcional — o gestor pode pular e criar depois). Simplificada
+   * (60/60, sem teto) ou, com os três campos opcionais, a tabela que veio do
+   * simulador do site. Regras em `lib/simulador/tarifa-onboarding.ts`.
+   */
+  tarifa?: TarifaOnboarding;
   /** Cupom do ticket impresso (opcional — default: nome do pátio no cabeçalho). */
   impressao?: { cabecalho: string[]; rodape: string[] };
   /** Primeiro operador do app (opcional). */
@@ -88,27 +89,26 @@ export async function concluirOnboarding(
 
   const avisos: string[] = [];
 
-  // 2) Tarifa simplificada (vale para todos os tipos; refina depois)
-  if (dados.tarifa) {
-    const t = dados.tarifa;
-    if (t.primeiraHora > 0) {
-      const { error } = await sb.from("tarifas").insert({
-        tenant_id: tenantId,
-        patio_id: patio.id,
-        nome: "Tabela padrão",
-        tipo_veiculo: "ambos",
-        fracao_inicial_minutos: 60,
-        fracao_inicial_valor: t.primeiraHora,
-        fracao_adicional_minutos: 60,
-        fracao_adicional_valor: t.horaAdicional > 0 ? t.horaAdicional : t.primeiraHora,
-        tolerancia_minutos: Math.max(0, Math.floor(t.toleranciaMinutos || 0)),
-        teto_diaria: 0, // desligado — o gestor liga depois se quiser
-        pernoite_valor: 0, // desligado
-        pernoite_hora_inicio: 22,
-        pernoite_hora_fim: 8,
-      });
-      if (error) avisos.push("A tarifa não pôde ser criada — crie em Cadastros → Tarifas.");
-    }
+  // 2) Tarifa (vale para todos os tipos; refina depois). Pernoite desligado;
+  //    teto desligado na simplificada, o da calculadora quando veio de lá.
+  const AVISO_TARIFA = "A tarifa não pôde ser criada — crie em Cadastros → Tarifas.";
+  const mapa = mapearTarifa(dados.tarifa);
+  let tarifaCriada: "padrao" | "calculadora" | null = null;
+  if (mapa.tipo === "invalida") {
+    avisos.push(AVISO_TARIFA);
+  } else if (mapa.tipo === "ok") {
+    const { error } = await sb.from("tarifas").insert({
+      tenant_id: tenantId,
+      patio_id: patio.id,
+      nome: "Tabela padrão",
+      tipo_veiculo: "ambos",
+      ...mapa.linha,
+      pernoite_valor: 0,
+      pernoite_hora_inicio: 22,
+      pernoite_hora_fim: 8,
+    });
+    if (error) avisos.push(AVISO_TARIFA);
+    else tarifaCriada = mapa.daCalculadora ? "calculadora" : "padrao";
   }
 
   // 3) Primeiro operador do app
@@ -175,8 +175,15 @@ export async function concluirOnboarding(
     modulo: "patios",
     acao: "criou",
     patioId: null,
-    descricao: `Onboarding: criou o pátio "${nome}"${dados.tarifa ? " + tarifa padrão" : ""}${operadorUsuario ? ` + operador ${operadorUsuario}` : ""}`,
-    dados: { nome, qtd_vagas: qtdVagas, via: "onboarding" },
+    descricao: `Onboarding: criou o pátio "${nome}"${
+      tarifaCriada === "calculadora" ? " + tarifa da calculadora do site" : tarifaCriada ? " + tarifa padrão" : ""
+    }${operadorUsuario ? ` + operador ${operadorUsuario}` : ""}`,
+    dados: {
+      nome,
+      qtd_vagas: qtdVagas,
+      via: "onboarding",
+      ...(tarifaCriada ? { tarifa_origem: tarifaCriada } : {}),
+    },
   });
 
   // SEM revalidatePath aqui, de propósito. Qualquer revalidação numa Server
