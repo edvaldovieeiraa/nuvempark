@@ -134,7 +134,7 @@ describe('validarRegras — sobreposição (req. 3)', () => {
 });
 
 describe('normalizarRegra', () => {
-  it('ordena degraus e dias, grava 60 min com adicional 0, requer 1', () => {
+  it('ordena degraus e dias, grava 60 min com adicional 0, requer 2', () => {
     const n = normalizarRegra(
       regra({
         nome: '  Comercial ',
@@ -151,7 +151,7 @@ describe('normalizarRegra', () => {
     expect(n.dias).toEqual([1, 5]);
     expect(n.degraus.map((d) => d.ate_minutos)).toEqual([60, 120]);
     expect(n.adicional_minutos).toBe(60);
-    expect(n.requer).toBe(1);
+    expect(n.requer).toBe(2);
   });
 
   it('o que o painel grava o motor lê', () => {
@@ -397,6 +397,10 @@ describe('simulador', () => {
     expect(explicarTrecho(70, degraus, 30, 5)).toBe('1h10: degrau "até 2h"');
     expect(explicarTrecho(150, degraus, 30, 5)).toMatch(/^2h30: 2h por R\$\s15,00 \+ 1 × R\$\s5,00$/);
     expect(explicarTrecho(300, degraus, 30, 0)).toMatch(/^5h: último degrau \(até 2h\), depois não cobra mais$/);
+    // Trecho seguinte cobrado só pelo adicional (regras v2).
+    expect(explicarTrecho(70, degraus, 30, 5, true)).toMatch(
+      /^1h10: só o adicional, 3 × R\$\s5,00 \(a 1ª fração já foi cobrada\)$/,
+    );
     // preço base: um degrau só
     expect(explicarTrecho(30, [{ ate_minutos: 15, valor: 5 }], 15, 3)).toMatch(/^30 min: 15 min por R\$\s5,00 \+ 1 × R\$\s3,00$/);
   });

@@ -84,7 +84,9 @@ class ComoChegamosCard extends StatelessWidget {
               children: [
                 Text('$faixa · ${t.regraNome ?? 'Preço base'}',
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                Text(_duracao(t.minutos),
+                // Trecho seguinte cobrado só pelo adicional: a 1ª fração da
+                // estadia já foi paga no primeiro trecho (regras v2).
+                Text(t.pelaAdicional ? '${_duracao(t.minutos)} · só o adicional' : _duracao(t.minutos),
                     style: const TextStyle(fontSize: 12, color: AppColors.onSurfaceVariant)),
               ],
             ),

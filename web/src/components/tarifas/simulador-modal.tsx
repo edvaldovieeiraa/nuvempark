@@ -488,12 +488,13 @@ function ComoSaiuOValor({
               {trechos.map((t, i) => {
                 const r = t.regraId ? porId.get(t.regraId) : undefined;
                 const detalhe = r
-                  ? explicarTrecho(t.minutos, r.degraus, r.adicional_minutos, r.adicional_valor)
+                  ? explicarTrecho(t.minutos, r.degraus, r.adicional_minutos, r.adicional_valor, t.pelaAdicional)
                   : explicarTrecho(
                       t.minutos,
                       [{ ate_minutos: tarifa.fracao_inicial_minutos, valor: tarifa.fracao_inicial_valor }],
                       tarifa.fracao_adicional_minutos,
                       tarifa.fracao_adicional_valor,
+                      t.pelaAdicional,
                     );
                 return (
                   <tr key={i} style={{ borderTop: "1px solid #EEF1F3", verticalAlign: "top" }}>

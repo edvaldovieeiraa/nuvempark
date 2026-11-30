@@ -18,6 +18,7 @@ import {
   type DegrauJson,
   type ErroRegra,
   type RegraJson,
+  MAX_TEXTO,
 } from "@/lib/regras-horario";
 import { calcularTarifa, type TarifaSim } from "@/lib/tarifa-engine";
 import { COR_TEXTO_2, cssInput, cssInputErro, cssLabel, fundoRegra } from "./estilos";
@@ -196,7 +197,7 @@ function Exemplo({ regra, regras, base }: { regra: RegraJson; regras: RegraJson[
       const res = calcularTarifa(entrada, saida, tarifa(cobrar));
       const partes = res.trechos.map(
         (t) =>
-          `${t.regraNome ?? "Preço base"} ${horaBrasilia.format(t.inicio)}–${horaBrasilia.format(t.fim)} ${moeda.format(t.centavos / 100)}`,
+          `${t.regraNome ?? "Preço base"} ${horaBrasilia.format(t.inicio)}–${horaBrasilia.format(t.fim)} ${moeda.format(t.centavos / 100)}${t.pelaAdicional ? " (só o adicional)" : ""}`,
       );
       return { partes, total: moeda.format(res.valor) };
     };
@@ -379,6 +380,7 @@ export function CartaoRegra({
               id={`${id}-nome`}
               value={regra.nome}
               placeholder="Comercial"
+              maxLength={MAX_TEXTO}
               onChange={(e) => mudar({ nome: e.target.value })}
               aria-invalid={eNome.length > 0 || undefined}
               aria-describedby={eNome.length > 0 ? idErro("nome") : undefined}

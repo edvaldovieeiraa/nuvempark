@@ -24,7 +24,7 @@ export type AparelhoSemSuporte = {
 const JANELA_ATIVO_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Aparelhos ativos do pátio que não declararam `regras_horario_v1` no último
+ * Aparelhos ativos do pátio que não declararam `regras_horario_v2` (ou mais) no último
  * bootstrap (spec req. 12). Banco sem a db/52 → lista vazia (e a chave não
  * deve estar ligada nesse caso).
  */

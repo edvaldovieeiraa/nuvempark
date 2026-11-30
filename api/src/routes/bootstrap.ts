@@ -4,7 +4,11 @@ import { tenantClient } from '../supabase.js';
 import { getAssinaturaStatus } from '../lib/assinatura.js';
 import { flagsModoRapido } from '../lib/modo-rapido.js';
 import { modosRecibo } from '../lib/modos-recibo.js';
-import { tarifaVaiParaApp, versaoRegrasDeclarada } from '../lib/regras-horario-bootstrap.js';
+import {
+  VERSAO_MINIMA_COM_REGRAS,
+  tarifaVaiParaApp,
+  versaoRegrasDeclarada,
+} from '../lib/regras-horario-bootstrap.js';
 
 /**
  * GET /bootstrap?patio_id=... — hidrata a config offline do app.
@@ -168,7 +172,10 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
         // Grava o suporte a regras SÓ quando muda: o bootstrap roda a cada
         // 30 s por aparelho e `dispositivos` alimenta o realtime do painel.
         // Falha aqui não pode derrubar o bootstrap.
-        const suporta = versaoRegras >= 1;
+        // "Suporta" = recebe tabela com regras: desde as regras v2 (1ª fração
+        // uma vez por estadia), só app v2+. Um 1.0.4 (v1) volta a false aqui e
+        // o painel passa a listá-lo como aparelho a atualizar.
+        const suporta = versaoRegras >= VERSAO_MINIMA_COM_REGRAS;
         if (
           row.suporta_regras_horario !== undefined &&
           row.suporta_regras_horario !== suporta

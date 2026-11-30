@@ -184,7 +184,7 @@ function descreverTrecho([i, f]: [number, number]): string {
 
 // ── normalização e validação ────────────────────────────────────────────────
 
-/** Como a regra é gravada: degraus em ordem, adicional 0 grava 60 min, requer 1. */
+/** Como a regra é gravada: degraus em ordem, adicional 0 grava 60 min, requer 2 (1ª fração uma vez por estadia). */
 export function normalizarRegra(r: RegraJson): RegraJson {
   const adicionalValor = Number(r.adicional_valor) || 0;
   return {
@@ -200,7 +200,7 @@ export function normalizarRegra(r: RegraJson): RegraJson {
       .sort((a, b) => a.ate_minutos - b.ate_minutos),
     adicional_minutos: adicionalValor > 0 ? Number(r.adicional_minutos) : 60,
     adicional_valor: adicionalValor,
-    requer: 1,
+    requer: 2,
   };
 }
 
@@ -754,9 +754,14 @@ export function explicarTrecho(
   degraus: DegrauJson[],
   adicionalMinutos: number,
   adicionalValor: number,
+  pelaAdicional = false,
 ): string {
   const ordenados = [...degraus].sort((a, b) => a.ate_minutos - b.ate_minutos);
   const tempo = duracao(minutos);
+  if (pelaAdicional && adicionalMinutos > 0) {
+    const k = Math.ceil(minutos / adicionalMinutos);
+    return `${tempo}: só o adicional, ${k} × ${brl(adicionalValor)} (a 1ª fração já foi cobrada)`;
+  }
   const ultimo = ordenados[ordenados.length - 1];
   if (!ultimo) return tempo;
   const d = ordenados.find((x) => minutos <= x.ate_minutos);

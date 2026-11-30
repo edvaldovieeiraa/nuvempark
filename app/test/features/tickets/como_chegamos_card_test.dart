@@ -37,6 +37,29 @@ void main() {
     expect(find.textContaining('15,00'), findsOneWidget);
   });
 
+  testWidgets('trecho seguinte pelo adicional avisa que a 1ª fração já foi cobrada', (tester) async {
+    final fare = FareResult(
+      valor: 14,
+      duracaoMinutos: 15,
+      motivo: FareMotivo.normal,
+      trechos: [
+        TrechoCobranca(inicio: _t('17:55'), fim: _t('18:00'), minutos: 5, centavos: 1000),
+        TrechoCobranca(
+            inicio: _t('18:00'),
+            fim: _t('18:10'),
+            minutos: 10,
+            centavos: 400,
+            regraId: 'r-noi',
+            regraNome: 'Noite',
+            pelaAdicional: true),
+      ],
+    );
+    await tester.pumpWidget(_app(ComoChegamosCard(fare: fare)));
+
+    expect(find.text('5 min'), findsOneWidget);
+    expect(find.text('10 min · só o adicional'), findsOneWidget);
+  });
+
   testWidgets('teto, voucher e pagamento pelo QR viram linhas de ajuste', (tester) async {
     final teto = FareResult(
       valor: 60,
