@@ -116,12 +116,14 @@ function IPhone({ token }: { token: string }) {
     // O iPhone não tem como passar o acesso pela instalação. A página copia o
     // link agora (precisa ser no toque) e o app o lê na primeira abertura.
     const url = urlEntrar(token);
+    let ok = false;
     try {
       await navigator.clipboard.writeText(url);
+      ok = true;
     } catch {
-      copiarNaMao(url);
+      ok = copiarNaMao(url);
     }
-    setCopiado(true);
+    setCopiado(ok);
     window.location.href = APP_STORE.url;
   }
 
@@ -215,7 +217,7 @@ function Titulo({ children }: { children: ReactNode }) {
 }
 
 /** Para navegadores sem a API de área de transferência. */
-function copiarNaMao(texto: string) {
+function copiarNaMao(texto: string): boolean {
   const el = document.createElement("textarea");
   el.value = texto;
   el.setAttribute("readonly", "");
@@ -224,7 +226,9 @@ function copiarNaMao(texto: string) {
   document.body.appendChild(el);
   el.select();
   try {
-    document.execCommand("copy");
+    return document.execCommand("copy");
+  } catch {
+    return false;
   } finally {
     document.body.removeChild(el);
   }

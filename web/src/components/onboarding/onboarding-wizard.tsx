@@ -552,13 +552,18 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
                   </div>
                 )}
 
-                <button
-                  onClick={concluir}
-                  className="mt-6 w-full h-12 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-white font-bold shadow-[var(--shadow-brand)] hover:brightness-110 transition-all inline-flex items-center justify-center gap-2"
-                >
-                  Abrir meu painel
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                {/* Fixo no pé do modal: com o link de acesso a tela fica mais
+                    alta que o modal em celular e notebook baixo, e o gestor não
+                    pode deixar de ver a saída. O conteúdo rola por baixo. */}
+                <div className="sticky bottom-0 mt-6 -mx-1 px-1 pt-3 pb-1 bg-superficie">
+                  <button
+                    onClick={concluir}
+                    className="w-full h-12 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-white font-bold shadow-[var(--shadow-brand)] hover:brightness-110 transition-all inline-flex items-center justify-center gap-2"
+                  >
+                    Abrir meu painel
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

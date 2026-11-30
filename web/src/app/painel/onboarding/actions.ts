@@ -155,14 +155,20 @@ export async function concluirOnboarding(
   //    código, usuário e senha).
   let linkAcesso: { url: string; expiraEm: string } | null = null;
   if (operadorId && linkAcessoLiberado(tenantId)) {
-    const r = await criarLinkAcesso(createAdminClient(), {
-      tenantId,
-      operadorId,
-      patioId: patio.id,
-      origem: "onboarding",
-      criadoPor: user?.id ?? null,
-    });
-    if (r.ok) linkAcesso = { url: r.url, expiraEm: r.expiraEm };
+    // try/catch: o pátio e o operador já estão gravados. Se a action lançasse
+    // aqui, o gestor veria erro, tentaria de novo e criaria pátio duplicado.
+    try {
+      const r = await criarLinkAcesso(createAdminClient(), {
+        tenantId,
+        operadorId,
+        patioId: patio.id,
+        origem: "onboarding",
+        criadoPor: user?.id ?? null,
+      });
+      if (r.ok) linkAcesso = { url: r.url, expiraEm: r.expiraEm };
+    } catch (e) {
+      console.error("[onboarding] link de acesso não gerado (segue sem link):", (e as Error)?.message);
+    }
   }
 
   await registrarAuditoria({

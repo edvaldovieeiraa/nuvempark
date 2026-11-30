@@ -129,7 +129,7 @@ export async function gerarLinkAcesso(
     return { ok: false, msg: "O link de acesso ainda não está disponível para a sua rede." };
   }
 
-  const [{ data: operador }, { data: vinculo }, { data: patio }] = await Promise.all([
+  const [lidoOperador, lidoVinculo, lidoPatio] = await Promise.all([
     sb.from("operadores").select("id, nome, ativo").eq("id", operadorId).maybeSingle(),
     sb
       .from("operador_patios")
@@ -140,17 +140,31 @@ export async function gerarLinkAcesso(
     sb.from("patios").select("id, nome, ativo").eq("id", patioId).maybeSingle(),
   ]);
 
+  const erroLeitura = lidoOperador.error ?? lidoVinculo.error ?? lidoPatio.error;
+  if (erroLeitura) {
+    console.error("[link de acesso] leitura falhou:", erroLeitura.message);
+    return { ok: false, msg: "Não foi possível gerar o link. Tente de novo." };
+  }
+  const operador = lidoOperador.data;
+  const vinculo = lidoVinculo.data;
+  const patio = lidoPatio.data;
   if (!operador || !patio || !vinculo) return { ok: false, msg: "Operador ou pátio não encontrado." };
   if (!operador.ativo) return { ok: false, msg: "Ative o operador antes de mandar o link." };
   if (!patio.ativo) return { ok: false, msg: "Este pátio está desativado." };
 
-  const r = await criarLinkAcesso(createAdminClient(), {
-    tenantId,
-    operadorId,
-    patioId,
-    origem: "operadores",
-    criadoPor: user.id,
-  });
+  let r: Awaited<ReturnType<typeof criarLinkAcesso>>;
+  try {
+    r = await criarLinkAcesso(createAdminClient(), {
+      tenantId,
+      operadorId,
+      patioId,
+      origem: "operadores",
+      criadoPor: user.id,
+    });
+  } catch (e) {
+    console.error("[link de acesso] criação falhou:", (e as Error)?.message);
+    r = { ok: false };
+  }
   if (!r.ok) return { ok: false, msg: "Não foi possível gerar o link. Tente de novo." };
 
   await registrarAuditoria({

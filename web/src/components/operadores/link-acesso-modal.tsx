@@ -23,7 +23,14 @@ export function BotaoLinkAcesso({
 
   function gerar() {
     comecar(async () => {
-      setResultado(await gerarLinkAcesso(operador.id, patioId));
+      try {
+        setResultado(await gerarLinkAcesso(operador.id, patioId));
+      } catch {
+        setResultado({
+          ok: false,
+          msg: "Não foi possível gerar o link. Verifique a conexão e tente de novo.",
+        });
+      }
     });
   }
 
@@ -35,7 +42,7 @@ export function BotaoLinkAcesso({
         disabled={pendente}
         aria-label={`Enviar link de acesso para ${operador.nome}`}
         title="Enviar link de acesso ao app"
-        className="h-[30px] px-2.5 rounded-[9px] inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-60 transition-colors"
+        className="h-10 min-w-10 sm:h-[30px] sm:min-w-0 px-2.5 rounded-[9px] justify-center inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-60 transition-colors"
       >
         {pendente ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
         <span className="hidden sm:inline">Enviar link</span>
