@@ -303,7 +303,7 @@ export function ContatoForm() {
           height: 50,
           borderRadius: 14,
           border: "none",
-          background: "linear-gradient(90deg,#16A34A,#166534)",
+          background: "linear-gradient(90deg,#15803D,#166534)",
           color: "#fff",
           fontWeight: 700,
           fontSize: 16,

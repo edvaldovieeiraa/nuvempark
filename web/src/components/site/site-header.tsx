@@ -224,7 +224,7 @@ export function SiteHeader() {
             </a>
             <a
               href={urlApp("/cadastro")}
-              className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[#16A34A] to-[#166534] shadow-[0_8px_24px_-6px_rgba(21,128,61,0.5)] hover:brightness-110 transition-all"
+              className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[#15803D] to-[#166534] shadow-[0_8px_24px_-6px_rgba(21,128,61,0.5)] hover:brightness-105 transition-all"
             >
               Começar grátis
             </a>

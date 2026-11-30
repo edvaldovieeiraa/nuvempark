@@ -13,7 +13,11 @@ export const POPPINS =
 export const WHATSAPP =
   "https://wa.me/5581996142120?text=Ol%C3%A1!%20Quero%20conhecer%20o%20NuvemPark";
 
-/** Botão primário: gradiente verde da marca. */
+/**
+ * Botão primário: gradiente verde da marca. Começa em #15803D, não em
+ * #16A34A: branco sobre #16A34A dá 3,3:1 (abaixo do AA de 4,5:1); sobre
+ * #15803D, 5,0:1. Vale para todo texto branco sobre este verde no site.
+ */
 export const btnPrimary = (height = 52, padding = 30): CSSProperties => ({
   display: "inline-flex",
   alignItems: "center",
@@ -22,7 +26,7 @@ export const btnPrimary = (height = 52, padding = 30): CSSProperties => ({
   height,
   padding: `0 ${padding}px`,
   borderRadius: 14,
-  background: "linear-gradient(90deg,#16A34A,#166534)",
+  background: "linear-gradient(90deg,#15803D,#166534)",
   color: "#fff",
   fontWeight: 700,
   fontSize: 16,

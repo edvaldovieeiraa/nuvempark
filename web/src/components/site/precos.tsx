@@ -129,7 +129,7 @@ function CartaoUnico() {
   return (
     <Reveal>
       <div style={{ marginTop: 48, maxWidth: 600, marginLeft: "auto", marginRight: "auto", borderRadius: 24, background: "#fff", border: "2px solid #16A34A", boxShadow: "0 24px 64px -24px rgba(21,128,61,.3)", overflow: "hidden", position: "relative" }}>
-        <div style={{ background: "linear-gradient(90deg,#16A34A,#166534)", padding: 8, textAlign: "center" }}>
+        <div style={{ background: "linear-gradient(90deg,#15803D,#166534)", padding: 8, textAlign: "center" }}>
           <span style={{ fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: ".1em", color: "#fff" }}>Plano único · sem pegadinha</span>
         </div>
         <div style={{ padding: 40, textAlign: "center" }}>

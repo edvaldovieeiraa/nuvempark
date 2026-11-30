@@ -365,7 +365,7 @@ function MockupDashboard() {
         data-mock-kpis
         style={{ padding: 20, display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12 }}
       >
-        <div style={{ borderRadius: 12, padding: 14, background: "linear-gradient(135deg,#16A34A,#166534)", color: "#fff" }}>
+        <div style={{ borderRadius: 12, padding: 14, background: "linear-gradient(135deg,#15803D,#166534)", color: "#fff" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", color: "rgba(255,255,255,.8)" }}>
               Faturamento hoje

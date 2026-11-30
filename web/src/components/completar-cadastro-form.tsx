@@ -210,7 +210,7 @@ export function CompletarCadastroForm({
               height: 48,
               borderRadius: 12,
               border: "none",
-              background: "linear-gradient(180deg,#16A34A,#166534)",
+              background: "linear-gradient(180deg,#15803D,#166534)",
               color: "#fff",
               fontWeight: 700,
               fontSize: 15,
