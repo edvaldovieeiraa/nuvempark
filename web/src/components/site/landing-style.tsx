@@ -53,13 +53,11 @@ html{scroll-behavior:smooth}
   [data-bento] > *{grid-column:auto!important}
   [data-num-grid],[data-mock-kpis],[data-valores]{grid-template-columns:repeat(2,1fr)!important}
   [data-contato]{grid-template-columns:1fr!important}
-  [data-footer]{grid-template-columns:1fr 1fr!important;gap:32px!important}
   [data-flip] > [data-flip-media]{order:2}
 }
 @media (max-width:560px){
   [data-num-grid],[data-mock-kpis]{grid-template-columns:1fr 1fr!important}
   [data-valores]{grid-template-columns:1fr!important}
-  [data-footer]{grid-template-columns:1fr!important}
 }
 `;
 

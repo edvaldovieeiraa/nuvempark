@@ -477,6 +477,11 @@ export function CtaFinal() {
 /* =========================================================
    FOOTER
    ========================================================= */
+const CSS_RODAPE = `
+@media (max-width:900px){[data-footer]{grid-template-columns:1fr 1fr!important;gap:32px!important}}
+@media (max-width:560px){[data-footer]{grid-template-columns:1fr!important}}
+`;
+
 export function SiteFooter() {
   const colunas: {
     titulo: string;
@@ -538,6 +543,11 @@ export function SiteFooter() {
 
   return (
     <footer style={{ background: "#fff", borderTop: "1px solid #E5E7EB" }}>
+      {/* O rodapé aparece em todas as páginas do site, então a regra que empilha
+          as colunas mora aqui. Antes ficava no landing-style.tsx, que só a home
+          carrega: nas outras páginas as 5 colunas ficavam lado a lado no
+          celular e o site inteiro rolava ~215 px para o lado. */}
+      <style dangerouslySetInnerHTML={{ __html: CSS_RODAPE }} />
       <div style={{ maxWidth: 1152, margin: "0 auto", padding: "56px 20px" }}>
         <div data-footer style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1.15fr 1fr 1fr", gap: 32 }}>
           <div>
