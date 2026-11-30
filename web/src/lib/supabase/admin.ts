@@ -15,8 +15,14 @@ import { createClient } from "@supabase/supabase-js";
  *      Aquele módulo confere o parceiro pela sessão do gestor (com RLS) ANTES
  *      de pegar este cliente, e continua gravando as tabelas pelo cliente do
  *      gestor. Ler o comentário de lá antes de mexer.
+ *   3. Link de acesso do operador (`gerarLinkAcesso` em
+ *      `app/painel/operadores/actions.ts` e o passo 4 de
+ *      `app/painel/onboarding/actions.ts`), SOMENTE para gravar em
+ *      `operador_links_acesso`, tabela fechada para anon/authenticated. Os dois
+ *      provam pela sessão do gestor (RLS) que operador e pátio são da rede dele
+ *      antes de pegar este cliente.
  *
- * Qualquer terceiro uso precisa da mesma disciplina: provar o escopo do tenant
+ * Qualquer outro uso precisa da mesma disciplina: provar o escopo do tenant
  * com RLS ligada primeiro, e só então furar.
  */
 export function createAdminClient() {

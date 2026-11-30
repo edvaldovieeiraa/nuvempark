@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolverPatio } from "@/lib/patio-scope";
 import { OperadoresClient } from "@/components/operadores/operadores-client";
 import { SemPatio } from "@/components/sem-patio";
+import { linkAcessoLiberado } from "@/lib/link-acesso";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,10 @@ export default async function OperadoresPage({
   if (!patioId) return <SemPatio />;
 
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const tenantId = (user?.app_metadata as { tenant_id?: string })?.tenant_id;
 
   // Operadores com acesso a ESTE pátio (via junção operador_patios).
   const { data: vinculos } = await supabase
@@ -36,6 +41,7 @@ export default async function OperadoresPage({
       operadores={operadores ?? []}
       patioId={patioId}
       patioNome={patioNome ?? ""}
+      linkLiberado={linkAcessoLiberado(tenantId)}
     />
   );
 }

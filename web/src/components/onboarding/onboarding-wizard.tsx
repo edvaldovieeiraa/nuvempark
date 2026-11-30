@@ -22,6 +22,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { URL_APP, textoCredenciais } from "@/lib/app-links";
+import { PainelLinkAcesso } from "@/components/operadores/link-acesso-painel";
 import { SelosLojas } from "@/components/site/selos-lojas";
 import {
   concluirOnboarding,
@@ -536,6 +537,8 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
                   codigo={resultado.codigo}
                   usuario={resultado.operadorUsuario}
                   senha={opSenha}
+                  operadorNome={opNome.trim()}
+                  linkAcesso={resultado.linkAcesso}
                 />
 
                 {resultado.avisos.length > 0 && (
@@ -549,13 +552,18 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
                   </div>
                 )}
 
-                <button
-                  onClick={concluir}
-                  className="mt-6 w-full h-12 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-white font-bold shadow-[var(--shadow-brand)] hover:brightness-110 transition-all inline-flex items-center justify-center gap-2"
-                >
-                  Abrir meu painel
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                {/* Fixo no pé do modal: com o link de acesso a tela fica mais
+                    alta que o modal em celular e notebook baixo, e o gestor não
+                    pode deixar de ver a saída. O conteúdo rola por baixo. */}
+                <div className="sticky bottom-0 mt-6 -mx-1 px-1 pt-3 pb-1 bg-superficie border-t border-borda">
+                  <button
+                    onClick={concluir}
+                    className="w-full h-12 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-white font-bold shadow-[var(--shadow-brand)] hover:brightness-110 transition-all inline-flex items-center justify-center gap-2"
+                  >
+                    Abrir meu painel
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -714,6 +722,91 @@ function Num({ n }: { n: number }) {
  * costuma estar no desktop e quem instala é o operador, no celular.
  */
 function PassarParaOperador({
+  patioNome,
+  codigo,
+  usuario,
+  senha,
+  operadorNome,
+  linkAcesso,
+}: {
+  patioNome: string;
+  codigo: string;
+  usuario: string | null;
+  senha: string;
+  operadorNome: string;
+  /** Com link (rede liberada e operador criado): QR e WhatsApp levam o login. */
+  linkAcesso: { url: string; expiraEm: string } | null;
+}) {
+  // Link de acesso: o QR e o WhatsApp já levam o login, e a senha NÃO vai na
+  // mensagem (spec link-acesso-operador, req. 5 e 7). Os dados continuam na
+  // tela — é a única vez que a senha aparece — para quem preferir digitar.
+  if (linkAcesso && usuario) {
+    return (
+      <PassarComLink
+        patioNome={patioNome}
+        codigo={codigo}
+        usuario={usuario}
+        senha={senha}
+        operadorNome={operadorNome}
+        linkAcesso={linkAcesso}
+      />
+    );
+  }
+  return <PassarComCredenciais patioNome={patioNome} codigo={codigo} usuario={usuario} senha={senha} />;
+}
+
+function PassarComLink({
+  patioNome,
+  codigo,
+  usuario,
+  senha,
+  operadorNome,
+  linkAcesso,
+}: {
+  patioNome: string;
+  codigo: string;
+  usuario: string;
+  senha: string;
+  operadorNome: string;
+  linkAcesso: { url: string; expiraEm: string };
+}) {
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+
+  return (
+    <div className="mt-6 rounded-2xl border border-borda bg-fundo/60 p-4 text-left">
+      <p className="text-[11px] font-black uppercase tracking-wider text-texto-3 mb-3">
+        No celular de quem opera
+      </p>
+      <PainelLinkAcesso
+        url={linkAcesso.url}
+        expiraEm={linkAcesso.expiraEm}
+        operadorNome={operadorNome || usuario}
+        patioNome={patioNome}
+        qrTamanho={144}
+      />
+      <p className="mt-5 text-[11px] font-black uppercase tracking-wider text-texto-3">
+        Ou entre digitando
+      </p>
+      <div className="mt-2 rounded-xl border border-borda bg-superficie divide-y divide-borda">
+        <Credencial rotulo="Código do estacionamento" valor={codigo} mono destaque />
+        <Credencial rotulo="Usuário" valor={usuario} mono />
+        <Credencial
+          rotulo="Senha"
+          valor={senha}
+          mono
+          oculto={!mostrarSenha}
+          aoAlternar={() => setMostrarSenha((v) => !v)}
+        />
+      </div>
+      <p className="mt-2 text-[11px] leading-snug text-texto-3">
+        Anote a senha: depois daqui ela só pode ser trocada em Cadastros → Operadores.
+      </p>
+    </div>
+  );
+}
+
+/** A tela final de sempre: QR da loja + código, usuário e senha para digitar. */
+function PassarComCredenciais({
   patioNome,
   codigo,
   usuario,

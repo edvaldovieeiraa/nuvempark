@@ -8,6 +8,7 @@ import { alternarAtivo } from "@/app/painel/operadores/actions";
 import { useToast } from "@/components/ui/toast";
 import { Confirmar } from "@/components/ui/confirmar";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
+import { BotaoLinkAcesso } from "@/components/operadores/link-acesso-modal";
 
 type Operador = {
   id: string;
@@ -42,10 +43,13 @@ export function OperadoresClient({
   operadores,
   patioId,
   patioNome,
+  linkLiberado = false,
 }: {
   operadores: Operador[];
   patioId: string;
   patioNome: string;
+  /** A rede já pode mandar link de acesso (LINK_ACESSO em lib/app-links.ts). */
+  linkLiberado?: boolean;
 }) {
   const ativos = operadores.filter((o) => o.ativo).length;
 
@@ -251,7 +255,8 @@ export function OperadoresClient({
                           {o.ativo ? "ativo" : "inativo"}
                         </span>
                       </td>
-                      <td style={{ padding: "12px 18px", textAlign: "right" }}>
+                      <td style={{ padding: "12px 18px", textAlign: "right", whiteSpace: "nowrap" }}>
+                        {linkLiberado && o.ativo && <BotaoLinkAcesso operador={o} patioId={patioId} />}
                         <BotaoStatus operador={o} />
                       </td>
                     </motion.tr>

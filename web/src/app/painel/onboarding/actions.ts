@@ -3,6 +3,9 @@
 import bcrypt from "bcryptjs";
 import { createClient } from "@/lib/supabase/server";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { criarLinkAcesso } from "@/lib/link-acesso-servidor";
+import { linkAcessoLiberado } from "@/lib/link-acesso";
 
 export type DadosOnboarding = {
   patio: { nome: string; qtdVagas: number };
@@ -24,6 +27,12 @@ export type ResultadoOnboarding =
       codigo: string;
       patioNome: string;
       operadorUsuario: string | null;
+      /**
+       * Link de acesso do operador criado no passo 4 (entra logado no app).
+       * null sem operador, ou enquanto a rede não estiver liberada
+       * (LINK_ACESSO em lib/app-links.ts) — aí a tela final é a de sempre.
+       */
+      linkAcesso: { url: string; expiraEm: string } | null;
       /** Etapas opcionais que falharam sem impedir o pátio. */
       avisos: string[];
     }
@@ -104,6 +113,7 @@ export async function concluirOnboarding(
 
   // 3) Primeiro operador do app
   let operadorUsuario: string | null = null;
+  let operadorId: string | null = null;
   if (dados.operador) {
     const op = dados.operador;
     const usuario = op.usuario.trim().toUpperCase();
@@ -132,8 +142,32 @@ export async function concluirOnboarding(
         });
         if (erroVinculo)
           avisos.push("Operador criado, mas o vínculo com o pátio falhou — confira em Operadores.");
-        else operadorUsuario = usuario;
+        else {
+          operadorUsuario = usuario;
+          operadorId = novoOp.id;
+        }
       }
+    }
+  }
+
+  // 4) Link de acesso do operador (spec link-acesso-operador, req. 5). Falhar
+  //    aqui não desfaz nada: a tela final cai no jeito antigo (QR da loja +
+  //    código, usuário e senha).
+  let linkAcesso: { url: string; expiraEm: string } | null = null;
+  if (operadorId && linkAcessoLiberado(tenantId)) {
+    // try/catch: o pátio e o operador já estão gravados. Se a action lançasse
+    // aqui, o gestor veria erro, tentaria de novo e criaria pátio duplicado.
+    try {
+      const r = await criarLinkAcesso(createAdminClient(), {
+        tenantId,
+        operadorId,
+        patioId: patio.id,
+        origem: "onboarding",
+        criadoPor: user?.id ?? null,
+      });
+      if (r.ok) linkAcesso = { url: r.url, expiraEm: r.expiraEm };
+    } catch (e) {
+      console.error("[onboarding] link de acesso não gerado (segue sem link):", (e as Error)?.message);
     }
   }
 
@@ -158,6 +192,7 @@ export async function concluirOnboarding(
     codigo: String(patio.codigo_acesso ?? ""),
     patioNome: nome,
     operadorUsuario,
+    linkAcesso,
     avisos,
   };
 }

@@ -34,6 +34,20 @@ export const PLAY_STORE = {
 export const URL_APP = urlSite("/app");
 
 /**
+ * Link de acesso do operador (entra logado no app). Mesmo raciocínio dos selos
+ * acima: só liga para todos (`publicado: true`) quando a versão do app que
+ * entende o link estiver aprovada nas DUAS lojas. Antes disso, um operador
+ * receberia um link que não entra e nenhuma senha.
+ *
+ * `tenantsLiberados`: redes que já veem os botões, para testar em produção.
+ *   b30ff0be… = "TESTE - link de acesso (Claude) - nao usar" (pátio 3678).
+ */
+export const LINK_ACESSO = {
+  publicado: false,
+  tenantsLiberados: ["b30ff0be-a248-4898-98ac-fdd2e98cd90a"] as readonly string[],
+} as const;
+
+/**
  * Texto pronto para o gestor mandar ao operador (WhatsApp).
  *
  * A senha entra aqui porque este é o ÚNICO momento em que ela existe em texto:
