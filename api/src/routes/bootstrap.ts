@@ -74,7 +74,8 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
       (req.query as Record<string, string | undefined>).modalidades ?? '',
     );
     const aceitaHospede = modalidades.split(',').includes('hospede');
-    // Regras de horário: o app 1.0.2+ declara `regras_horario_v1`.
+    // Regras de horário: o app declara `regras_horario_v<N>`; tabela com
+    // regras só vai para N >= 2 (1.0.5+), ver regras-horario-bootstrap.ts.
     const versaoRegras = versaoRegrasDeclarada(modalidades);
     const consultaTarifas = () =>
       db

@@ -3,16 +3,13 @@
  * req. 11–12 e Revisão 12).
  *
  * O app declara em `?modalidades=` a versão das regras que entende
- * (`regras_horario_v1`). Um app que não declara nada é anterior às regras: se
- * recebesse a tabela, cobraria pelo preço base e ignoraria os horários. Por
- * isso ele não recebe tabela com regras. Um app que declara v1 não recebe
- * tabela com regra de `requer` maior.
+ * (`regras_horario_v<N>`). Abaixo de VERSAO_MINIMA_COM_REGRAS (2), o app não
+ * recebe NENHUMA tabela com regras: sem token ele ignoraria os horários, e o v1
+ * (1.0.2 a 1.0.4) cobraria do jeito antigo — antes da emenda de 2026-11-29 a
+ * 1ª fração recomeçava em cada trecho — e daria valor diferente do QR. A
+ * partir do v2, a tabela vai se todas as regras têm `requer` <= N.
  *
  * Tabela sem regras (ou banco sem a coluna) vai para todo mundo, como hoje.
- *
- * v2 (2026-11-29): a 1ª fração passou a ser cobrada uma vez por estadia. Um
- * app v1 (1.0.2 a 1.0.4) cobraria as regras do jeito antigo e daria valor
- * diferente do QR, então tabela com regras só vai para app v2 ou mais novo.
  */
 import { regrasDoJson } from './tarifa-trechos.js';
 
