@@ -3,6 +3,8 @@
 import { ArrowRight, Link2 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Equilibrio, Mes as DadosMes } from "@/lib/simulador/calculo";
+import type { Simulacao } from "@/lib/simulador/cookie";
+import { apagarSimulacao, gravarSimulacao } from "@/lib/simulador/cookie-navegador";
 import { brl, numBR } from "@/lib/simulador/limites";
 
 type Props = {
@@ -12,6 +14,10 @@ type Props = {
   pct: number;
   desatualizado: boolean;
   urlCadastro: string;
+  /** Tabela que o botão leva para o teste (Fase 2), ou null quando não dá para levar. */
+  tabela: Simulacao | null;
+  /** Primeira fração grátis: o onboarding não cria essa tarifa (revisão 7 da spec). */
+  primeiraGratis: boolean;
   /** "15 dias grátis, sem cartão de crédito. Depois, R$ 79,90 por pátio." — montado no servidor. */
   notaConvite: string;
   /** Grava o fragmento na barra de endereço e devolve a URL completa. */
@@ -103,14 +109,26 @@ export function Mes(p: Props) {
           </div>
           <div>
             <div className="acoes-mes">
-              <a className="btn btn-verde" href={p.urlCadastro}>
-                Testar grátis <ArrowRight size={18} aria-hidden />
+              {/* O cookie é gravado no clique e o link segue normalmente (req. 23).
+                  Sem tabela para levar, o clique apaga uma tabela antiga, para o
+                  assistente não importar algo diferente do que está na tela. */}
+              <a
+                className="btn btn-verde"
+                href={p.urlCadastro}
+                onClick={() => (p.tabela ? gravarSimulacao(p.tabela) : apagarSimulacao())}
+              >
+                {p.tabela ? "Testar grátis com esta tabela" : "Testar grátis"} <ArrowRight size={18} aria-hidden />
               </a>
               <button type="button" className="btn btn-claro" onClick={copiar}>
                 <Link2 size={18} aria-hidden />
                 {copiado ? "Link copiado" : "Copiar link desta simulação"}
               </button>
             </div>
+            {p.primeiraGratis ? (
+              <p className="nota-acao">
+                Tabela com primeira fração grátis não pode ser levada para o teste: lá você monta a tabela do zero.
+              </p>
+            ) : null}
             <p className={`nota-acao${nota?.ok ? " ok" : ""}`} role="status">
               {nota ? nota.texto : p.notaConvite}
             </p>

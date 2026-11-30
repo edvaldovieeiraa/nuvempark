@@ -12,6 +12,7 @@ import {
   type Mes as DadosMes,
 } from "@/lib/simulador/calculo";
 import { resultadoBloqueado, ticketDesatualizado, ticketVigente } from "@/lib/simulador/estado";
+import { simulacaoDe } from "@/lib/simulador/cookie";
 import { codificar, decodificar } from "@/lib/simulador/fragmento";
 import { LIMITES, errosCruzados, formatarCampo, lerNumeroBR, validarCampo } from "@/lib/simulador/limites";
 import { BarraMobile } from "./barra-mobile";
@@ -139,6 +140,9 @@ export function Simulador({
   // Mesma regra do recálculo: qualquer campo da conta com erro → último valor válido, com etiqueta.
   const desatualizado = ticketAtual === null || resultadoBloqueado(erros, estado.modoTicket);
   const tabelaComErro = CAMPOS_TABELA.some((c) => erros[c]);
+  // Fase 2: só leva a tabela se ela e as vagas estão válidas agora — nunca o
+  // "último valor válido" de um campo que mostra erro na tela.
+  const tabelaParaLevar = tabelaComErro || erros.vagas ? null : simulacaoDe(estado.valores);
   const { ultimo } = estado;
 
   const selo = estado.editou
@@ -204,6 +208,8 @@ export function Simulador({
         pct={ultimo.pct}
         desatualizado={desatualizado}
         urlCadastro={urlCadastro}
+        tabela={tabelaParaLevar}
+        primeiraGratis={!tabelaComErro && estado.valores.fiVal === 0}
         notaConvite={notaConvite}
         linkDaSimulacao={linkDaSimulacao}
       />

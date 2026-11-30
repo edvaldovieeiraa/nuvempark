@@ -27,8 +27,10 @@ describe("FAQ do simulador (fonte do <details> e do JSON-LD)", () => {
     for (const t of textos) expect(t).not.toMatch(/hor[aá]rio|pico|madrugada/i);
   });
 
-  it("na Fase 1, não promete levar a tabela para o teste grátis", () => {
-    for (const t of textos) expect(t).not.toMatch(/levar a tabela|leva a tabela|com esta tabela|tabela que você montou/i);
+  it("Fase 2: o FAQ do cadastro diz que o botão leva a tabela (revisão 3)", () => {
+    const resposta = FAQ.find((f) => f.pergunta.startsWith("Preciso me cadastrar"))!.resposta;
+    expect(resposta).toContain("Testar grátis com esta tabela");
+    expect(resposta).toMatch(/^Não\./);
   });
 
   it("chama o exemplo de exemplo, nunca de média de mercado", () => {

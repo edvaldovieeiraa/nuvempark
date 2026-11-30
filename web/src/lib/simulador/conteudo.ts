@@ -68,7 +68,7 @@ export function faqSimulador(diasDeTeste: number): BlogFaqItem[] {
     },
     {
       pergunta: "Preciso me cadastrar para usar o simulador?",
-      resposta: `Não. O resultado aparece na hora, sem e-mail. Se quiser testar o sistema, o teste grátis de ${diasDeTeste} dias não pede cartão de crédito.`,
+      resposta: `Não. O resultado aparece na hora, sem e-mail. Se quiser testar o sistema, o teste grátis de ${diasDeTeste} dias não pede cartão de crédito, e o botão "Testar grátis com esta tabela" leva a tabela de preços que você montou aqui para o primeiro acesso.`,
     },
   ];
 }
