@@ -43,7 +43,7 @@ ${CSS_BASE}
 .sim .selo svg{flex:none;margin-top:2px}
 .sim .selo button{background:none;border:0;color:#FDE68A;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0;font:inherit}
 
-.sim .instrumento{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:40px}
+.sim .instrumento{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:40px;align-items:start}
 @media (max-width:900px){.sim .instrumento{grid-template-columns:minmax(0,1fr)}}
 .sim .painel{background:rgba(255,255,255,.03);border:1px solid var(--n-linha);border-radius:16px;padding:24px;min-width:0}
 .sim .painel h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em;color:var(--n-txt)}
@@ -197,14 +197,14 @@ ${CSS_BASE}
 .sim .leituras b{font-size:15.5px;line-height:1.35}
 .sim .leituras span{font-size:13.5px;color:var(--txt2)}
 
-.sim .barra-mob{position:fixed;left:0;right:0;bottom:0;z-index:40;display:none;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:rgba(11,18,32,.96);border-top:1px solid rgba(255,255,255,.12);color:#fff;transform:translateY(110%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.sim .barra-mob{position:fixed;left:0;right:0;bottom:0;z-index:40;display:none;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:#0B1220;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 -8px 24px -8px rgb(0 0 0/.35);color:#fff;transform:translateY(110%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .sim .barra-mob.on{transform:none}
 .sim .barra-mob a{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:#fff;min-height:44px}
 .sim .barra-mob .r{font-size:12.5px;color:var(--n-txt3)}
 .sim .barra-mob .v{font-size:20px;font-weight:700;color:var(--verde-claro)}
 .sim .barra-mob .v.neg{color:var(--perigo-n)}
 @media (max-width:900px){.sim .barra-mob{display:block}}
-@media (max-width:640px){.sim-palco{padding-top:104px}}
+@media (max-width:640px){.sim-palco{padding-top:104px}.sim .ticket{text-align:left}}
 @media (prefers-reduced-motion:reduce){.sim .barra-mob,.sim .barra > span,.sim .grafico .degraus,.sim .btn{transition:none}}
 `;
 

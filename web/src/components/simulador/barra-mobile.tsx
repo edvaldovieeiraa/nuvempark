@@ -6,12 +6,13 @@ import { brl } from "@/lib/simulador/limites";
 
 /**
  * Barra fixa do celular (design §6): aparece depois que o bloco das faixas sai
- * da tela por cima e some enquanto "O seu mês" está visível. Só existe até
- * 900 px (CSS).
+ * da tela por cima e some quando "O seu mês" chega à tela — e continua
+ * escondida dali para baixo, para nunca cobrir o fim da página (FAQ, rodapé).
+ * Só existe até 900 px (CSS).
  */
 export function BarraMobile({ resultado }: { resultado: number }) {
   const [passouFaixas, setPassouFaixas] = useState(false);
-  const [mesNaTela, setMesNaTela] = useState(false);
+  const [chegouNoMes, setChegouNoMes] = useState(false);
 
   // Rolagem, não IntersectionObserver: num salto (âncora, "voltar ao topo"),
   // as faixas passam de "abaixo da tela" a "acima da tela" sem nunca cruzar a
@@ -24,9 +25,8 @@ export function BarraMobile({ resultado }: { resultado: number }) {
     const medir = () => {
       quadro = 0;
       const altura = window.innerHeight;
-      const m = mes.getBoundingClientRect();
       setPassouFaixas(faixas.getBoundingClientRect().bottom < 0);
-      setMesNaTela(m.top < altura * 0.85 && m.bottom > altura * 0.15);
+      setChegouNoMes(mes.getBoundingClientRect().top < altura * 0.85);
     };
     const agendar = () => {
       if (!quadro) quadro = requestAnimationFrame(medir);
@@ -42,7 +42,7 @@ export function BarraMobile({ resultado }: { resultado: number }) {
   }, []);
 
   const negativo = resultado < 0;
-  const visivel = passouFaixas && !mesNaTela;
+  const visivel = passouFaixas && !chegouNoMes;
 
   return (
     <div className={`barra-mob${visivel ? " on" : ""}`} aria-hidden={!visivel}>

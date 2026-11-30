@@ -274,7 +274,13 @@ Cada página do silo publica `WebPage` + `BreadcrumbList` + `FAQPage`.
 3. **Corpo dos posts** (`components/blog/solucoes-relacionadas.tsx`) — bloco
    depois do artigo. Link no corpo passa mais autoridade do que link de rodapé,
    e quem leu o artigo inteiro é quem vale mandar para a página de produto.
-4. **Contextual entre páginas** — o campo `link` de cada seção e o `relacionados`
+4. **Ferramenta: o simulador de faturamento** (`/simulador-de-faturamento-de-estacionamento`,
+   `lib/simulador/`). Fica **fora de `SOLUCOES`** de propósito — não é página de
+   assunto do silo — mas tem link no rodapé (coluna "Soluções", depois do
+   `.map`), entrada própria no sitemap e o bloco `components/blog/simulador-no-post.tsx`
+   nos posts de tarifa e faturamento. O caminho mora em `CAMINHO_SIMULADOR`
+   (`lib/simulador/constantes.ts`); não escreva o endereço à mão em outro lugar.
+5. **Contextual entre páginas** — o campo `link` de cada seção e o `relacionados`
    no pé.
 
 > O ponto de virada do menu foi de `md` para `lg`: com sete itens mais a marca e
