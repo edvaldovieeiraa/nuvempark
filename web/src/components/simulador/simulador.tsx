@@ -2,7 +2,7 @@
 
 import { Info } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { CAMPOS, CAMPOS_FAIXA, CAMPOS_TABELA, EXEMPLO, type Campo, type Valores } from "@/lib/simulador/constantes";
+import { CAMPOS, CAMPOS_TABELA, EXEMPLO, type Campo, type Valores } from "@/lib/simulador/constantes";
 import {
   calcularMes,
   equilibrio,
@@ -11,7 +11,7 @@ import {
   type Equilibrio,
   type Mes as DadosMes,
 } from "@/lib/simulador/calculo";
-import { resultadoBloqueado, ticketVigente } from "@/lib/simulador/estado";
+import { resultadoBloqueado, ticketDesatualizado, ticketVigente } from "@/lib/simulador/estado";
 import { codificar, decodificar } from "@/lib/simulador/fragmento";
 import { LIMITES, errosCruzados, formatarCampo, lerNumeroBR, validarCampo } from "@/lib/simulador/limites";
 import { BarraMobile } from "./barra-mobile";
@@ -139,8 +139,6 @@ export function Simulador({
   // Mesma regra do recálculo: qualquer campo da conta com erro → último valor válido, com etiqueta.
   const desatualizado = ticketAtual === null || resultadoBloqueado(erros, estado.modoTicket);
   const tabelaComErro = CAMPOS_TABELA.some((c) => erros[c]);
-  const camposDoTicket: readonly Campo[] = [...CAMPOS_TABELA, ...(estado.modoTicket ? (["ticketManual"] as const) : CAMPOS_FAIXA)];
-  const ticketDesatualizado = ticketAtual === null || camposDoTicket.some((c) => erros[c]);
   const { ultimo } = estado;
 
   const selo = estado.editou
@@ -185,7 +183,7 @@ export function Simulador({
             precos={faixas.precos}
             diferenca={faixas.ok ? 0 : faixas.diferenca}
             ticket={ultimo.ticket}
-            desatualizado={ticketDesatualizado}
+            desatualizado={ticketDesatualizado(erros, estado.modoTicket, ticketAtual)}
             modoTicket={estado.modoTicket}
             aoTrocarModo={() => setEstado((e) => resolver({ ...e, modoTicket: !e.modoTicket }))}
           />

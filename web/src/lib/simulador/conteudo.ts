@@ -28,9 +28,9 @@ export const DESCRICAO_SEO =
 /** Os dois cenários da 1ª resposta, calculados (os mesmos do post "quanto fatura"). */
 function cenariosDoPost() {
   const base = { ...EXEMPLO, pct: 0 };
-  const g1 = calcularMes(movimentoDe({ ...base, giro: 1 }), 15).rotativo;
-  const g18 = calcularMes(movimentoDe({ ...base, giro: 1.8 }), 15).rotativo;
-  return { g1: `R$ ${numBR(g1)}`, g18: `R$ ${numBR(g18)}` };
+  const g1 = calcularMes(movimentoDe({ ...base, giro: 1 }), EXEMPLO.ticketManual).rotativo;
+  const g18 = calcularMes(movimentoDe({ ...base, giro: 1.8 }), EXEMPLO.ticketManual).rotativo;
+  return { ticket: `R$ ${numBR(EXEMPLO.ticketManual)}`, g1: `R$ ${numBR(g1)}`, g18: `R$ ${numBR(g18)}` };
 }
 
 /**
@@ -43,7 +43,7 @@ export function faqSimulador(diasDeTeste: number): BlogFaqItem[] {
   return [
     {
       pergunta: "Quanto fatura um estacionamento?",
-      resposta: `Depende de três números: vagas, giro e ticket médio. O rotativo fatura vagas × giro × ticket × dias abertos, e os mensalistas somam quantidade × mensalidade. Um pátio de 60 vagas com ticket de R$ 15 e 26 dias abertos fatura ${c.g1} com giro 1,0 e ${c.g18} com giro 1,8. Por isso não existe um valor único: o simulador faz a conta com os seus números.`,
+      resposta: `Depende de três números: vagas, giro e ticket médio. O rotativo fatura vagas × giro × ticket × dias abertos, e os mensalistas somam quantidade × mensalidade. Um pátio de 60 vagas com ticket de ${c.ticket} e 26 dias abertos fatura ${c.g1} com giro 1,0 e ${c.g18} com giro 1,8. Por isso não existe um valor único: o simulador faz a conta com os seus números.`,
     },
     {
       pergunta: "Como calcular o ticket médio do estacionamento?",
