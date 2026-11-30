@@ -1,12 +1,13 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Valores } from "@/lib/simulador/constantes";
 import { duracao } from "@/lib/simulador/limites";
 import { CampoNumero, ligar, type Ligacao } from "./campo";
 
 /** "Sua tabela de preços": o que está escrito na placa do pátio (spec req. 1). */
-export function TabelaCampos({ l, valores }: { l: Ligacao; valores: Valores }) {
+export function TabelaCampos({ l, valores, aviso }: { l: Ligacao; valores: Valores; aviso?: ReactNode }) {
   const hora = valores.fiMin === 60;
   const adicionalHora = valores.faMin === 60;
   const tetoAbaixo = valores.teto > 0 && valores.teto < valores.fiVal;
@@ -15,6 +16,7 @@ export function TabelaCampos({ l, valores }: { l: Ligacao; valores: Valores }) {
     <div className="painel">
       <h2>Sua tabela de preços</h2>
       <p className="ajuda-bloco">O que está escrito na placa do seu pátio.</p>
+      {aviso}
       <div className="campos-2">
         <CampoNumero {...ligar(l, "tol")} rotulo="Tolerância" sufixo="min" inteiro dica="Grátis para quem desiste." />
         <CampoNumero

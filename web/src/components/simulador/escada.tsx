@@ -134,9 +134,6 @@ export function Escada({ tabela, children }: { tabela: Tabela; children?: ReactN
           {g.teto ? (
             <g>
               <line x1={g.margem.l} x2={g.largura - g.margem.r} y1={g.teto.y} y2={g.teto.y} stroke="#F59E0B" strokeWidth={1.5} strokeDasharray="6 5" />
-              <text x={g.margem.l + 8} y={g.teto.y - 8} fontSize={12} fill="#FCD34D">
-                diária máx. {brl(g.teto.valor)}
-              </text>
             </g>
           ) : null}
           <path className="degraus" d={g.area} fill="url(#sim-area)" />
@@ -150,6 +147,21 @@ export function Escada({ tabela, children }: { tabela: Tabela; children?: ReactN
           ))}
           <line x1={cx} x2={cx} y1={g.margem.t - 6} y2={g.y(0)} stroke="rgba(255,255,255,.5)" />
           <circle cx={cx} cy={cy} r={5} fill="#fff" />
+          {g.teto ? (
+            // Por cima do cursor, com contorno na cor do painel: a linha do cursor não corta o texto.
+            <text
+              x={g.margem.l + 8}
+              y={g.teto.y - 8}
+              fontSize={12}
+              fill="#FCD34D"
+              stroke="#111B1C"
+              strokeWidth={4}
+              paintOrder="stroke"
+              strokeLinejoin="round"
+            >
+              diária máx. {brl(g.teto.valor)}
+            </text>
+          ) : null}
         </svg>
       </div>
 

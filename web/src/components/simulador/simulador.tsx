@@ -154,23 +154,28 @@ export function Simulador({
         <div className="brilho" aria-hidden />
         <div className="wrap">
           {cabecalho}
-          <p className="selo" role="status">
-            <Info size={16} aria-hidden />
-            <span>
-              {selo}
-              {estado.editou || estado.veioDoLink ? (
-                <>
-                  {" "}
-                  <button type="button" onClick={voltarAoExemplo}>
-                    Voltar ao exemplo
-                  </button>
-                </>
-              ) : null}
-            </span>
-          </p>
 
           <div className="instrumento">
-            <TabelaCampos l={l} valores={estado.valores} />
+            <TabelaCampos
+              l={l}
+              valores={estado.valores}
+              aviso={
+                <p className="selo" role="status">
+                  <Info size={16} aria-hidden />
+                  <span>
+                    {selo}
+                    {estado.editou || estado.veioDoLink ? (
+                      <>
+                        {" "}
+                        <button type="button" onClick={voltarAoExemplo}>
+                          Voltar ao exemplo
+                        </button>
+                      </>
+                    ) : null}
+                  </span>
+                </p>
+              }
+            />
             <Escada tabela={tabela}>
               <TabelaPrecos tabela={tabela} />
               {tabelaComErro ? <p className="nota-n">A escada mostra os últimos valores válidos da tabela.</p> : null}

@@ -29,7 +29,7 @@ ${CSS_BASE}
 .sim .btn-claro{background:var(--sup);color:var(--txt);border:1px solid var(--borda)}
 .sim .btn-claro:hover{border-color:#86EFAC;background:var(--verde-bg);color:var(--verde-esc)}
 
-.sim-palco{position:relative;overflow:hidden;background:linear-gradient(180deg,#0B1220,#10201A 55%,#0B1220);color:var(--n-txt);padding:128px 0 64px}
+.sim-palco{position:relative;overflow:hidden;background:linear-gradient(180deg,#0B1220,#10201A 55%,#0B1220);color:var(--n-txt);padding:112px 0 64px}
 .sim-palco .np-grid{position:absolute;inset:0;opacity:.05;pointer-events:none}
 .sim-palco .brilho{position:absolute;top:-128px;left:20%;width:34rem;height:34rem;border-radius:9999px;background:rgba(22,163,74,.12);filter:blur(64px);pointer-events:none}
 .sim-palco .wrap{position:relative}
@@ -38,12 +38,13 @@ ${CSS_BASE}
 .sim .migalhas a:hover{text-decoration:underline;text-underline-offset:3px}
 .sim .migalhas [aria-current]{color:var(--n-txt)}
 .sim h1{margin:0;font-size:clamp(1.875rem,4.6vw,3.5rem);line-height:1.06;font-weight:800;letter-spacing:-.025em;text-wrap:balance;max-width:16ch}
-.sim .sub{margin:16px 0 0;font-size:clamp(1rem,1.6vw,1.1875rem);color:var(--n-txt2);max-width:56ch;text-wrap:pretty}
-.sim .selo{display:inline-flex;align-items:flex-start;gap:8px;margin-top:20px;padding:7px 14px 7px 10px;border-radius:14px;line-height:1.45;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.32);color:#FCD34D;font-size:13px;font-weight:600}
+@media (min-width:1024px){.sim h1{max-width:24ch;font-size:clamp(2.5rem,3.9vw,3.25rem)}}
+.sim .sub{margin:14px 0 0;font-size:clamp(1rem,1.6vw,1.1875rem);color:var(--n-txt2);max-width:80ch;text-wrap:pretty}
+.sim .selo{display:inline-flex;align-items:flex-start;gap:8px;margin:0 0 18px;padding:7px 14px 7px 10px;border-radius:14px;line-height:1.45;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.32);color:#FCD34D;font-size:13px;font-weight:600}
 .sim .selo svg{flex:none;margin-top:2px}
 .sim .selo button{background:none;border:0;color:#FDE68A;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0;font:inherit}
 
-.sim .instrumento{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:40px;align-items:start}
+.sim .instrumento{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:28px;align-items:start}
 @media (max-width:900px){.sim .instrumento{grid-template-columns:minmax(0,1fr)}}
 .sim .painel{background:rgba(255,255,255,.03);border:1px solid var(--n-linha);border-radius:16px;padding:24px;min-width:0}
 .sim .painel h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em;color:var(--n-txt)}
@@ -102,9 +103,11 @@ ${CSS_BASE}
 .sim .grafico .degraus{transition:d .2s cubic-bezier(.2,.8,.2,1)}
 .sim .legenda{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 4px 0;font-size:12.5px;color:var(--n-txt3)}
 .sim .legenda span{display:inline-flex;align-items:center;gap:8px}
-.sim .tabela-precos{margin-top:14px;overflow-x:auto;border-top:1px solid var(--n-linha);padding-top:12px}
+.sim .legenda-tabela{margin:14px 0 0;border-top:1px solid var(--n-linha);padding:12px 4px 6px;font-size:12.5px;color:var(--n-txt3)}
+.sim .tabela-precos{overflow-x:auto}
+.sim .tabela-precos .vertical{display:none}
+@media (max-width:640px){.sim .tabela-precos .horizontal{display:none}.sim .tabela-precos .vertical{display:table;min-width:0}.sim .tabela-precos .vertical td,.sim .tabela-precos .vertical th:last-child{text-align:right}.sim .tabela-precos .vertical th:first-child{text-align:left}.sim .tabela-precos .vertical tr+tr{border-top:1px solid var(--n-linha)}}
 .sim .tabela-precos table{border-collapse:collapse;width:100%;min-width:480px;font-size:13px}
-.sim .tabela-precos caption{text-align:left;font-size:12.5px;color:var(--n-txt3);padding:0 4px 6px}
 .sim .tabela-precos th,.sim .tabela-precos td{padding:6px 4px;text-align:center;white-space:nowrap}
 .sim .tabela-precos th{font-weight:600;color:var(--n-txt3)}
 .sim .tabela-precos th[scope=row]{text-align:left}
@@ -173,6 +176,8 @@ ${CSS_BASE}
 .sim .empate{margin:12px 0 0;font-size:17px;max-width:46ch}
 .sim .empate b{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .sim .acoes-mes{display:flex;flex-wrap:wrap;gap:12px}
+@media (max-width:640px){.sim .acoes-mes .btn{width:100%}}
+.sim .resultado .igual{font-family:var(--mono);color:var(--txt3);font-weight:400;margin-right:.3em}
 .sim .nota-acao{margin:14px 0 0;font-size:13.5px;color:var(--txt2);min-height:1.4em;max-width:52ch;overflow-wrap:anywhere}
 .sim .nota-acao.ok{color:var(--verde-esc);font-weight:600}
 
@@ -204,7 +209,7 @@ ${CSS_BASE}
 .sim .barra-mob .v{font-size:20px;font-weight:700;color:var(--verde-claro)}
 .sim .barra-mob .v.neg{color:var(--perigo-n)}
 @media (max-width:900px){.sim .barra-mob{display:block}}
-@media (max-width:640px){.sim-palco{padding-top:104px}.sim .ticket{text-align:left}}
+@media (max-width:640px){.sim-palco{padding-top:104px}.sim .ticket{text-align:left}.sim .formula{white-space:normal;overflow-wrap:anywhere;overflow-x:visible}}
 @media (prefers-reduced-motion:reduce){.sim .barra-mob,.sim .barra > span,.sim .grafico .degraus,.sim .btn{transition:none}}
 `;
 

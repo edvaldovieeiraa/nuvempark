@@ -90,7 +90,12 @@ export function Mes(p: Props) {
                 {negativo ? "Falta no mês" : "Sobra no mês"}
                 {p.desatualizado ? <span className="desat">Último valor válido</span> : null}
               </div>
-              <div className="v num">{brl(Math.abs(p.mes.resultado))}</div>
+              <div className="v num">
+                <span className="igual" aria-hidden>
+                  =
+                </span>
+                {brl(Math.abs(p.mes.resultado))}
+              </div>
             </div>
             <p className="empate">
               <FraseEmpate e={p.equilibrio} />

@@ -67,8 +67,7 @@ export default function SimuladorFaturamentoPage() {
             </nav>
             <h1 id="sim-titulo">{TITULO_SIMULADOR}</h1>
             <p className="sub">
-              Calcule a tarifa, o ticket médio e o lucro do mês com os números do seu pátio. A cobrança segue a mesma regra que o
-              app NuvemPark usa na saída do carro.
+              Tarifa, ticket médio e lucro do mês, com a regra de cobrança do app NuvemPark.
             </p>
           </>
         }

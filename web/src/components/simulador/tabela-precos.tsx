@@ -8,10 +8,16 @@ import { duracao, numBR } from "@/lib/simulador/limites";
  */
 export function TabelaPrecos({ tabela }: { tabela: Tabela }) {
   const precos = DURACOES_TABELA.map((m) => ({ m, p: precoPorTempo(tabela, m) }));
+  const classe = (motivo: string) => (motivo === "tolerancia" ? "gratis" : motivo === "tetoDiaria" ? "teto" : undefined);
+  // Duas formas da mesma tabela: em linha no desktop, em coluna no celular (a
+  // versão escondida por CSS sai também da árvore de acessibilidade).
   return (
-    <div className="tabela-precos">
-      <table>
-        <caption>Quanto o cliente paga (R$), por tempo de permanência</caption>
+    <>
+      <p className="legenda-tabela" id="sim-legenda-precos">
+        Quanto o cliente paga (R$), por tempo de permanência
+      </p>
+      <div className="tabela-precos">
+      <table className="horizontal" aria-labelledby="sim-legenda-precos">
         <thead>
           <tr>
             <th scope="row">Ficou</th>
@@ -28,7 +34,7 @@ export function TabelaPrecos({ tabela }: { tabela: Tabela }) {
             {precos.map(({ m, p }) => (
               <td
                 key={m}
-                className={p.motivo === "tolerancia" ? "gratis" : p.motivo === "tetoDiaria" ? "teto" : undefined}
+                className={classe(p.motivo)}
                 title={p.motivo === "tetoDiaria" ? "Diária máxima" : undefined}
               >
                 {numBR(p.valor, 2)}
@@ -37,6 +43,23 @@ export function TabelaPrecos({ tabela }: { tabela: Tabela }) {
           </tr>
         </tbody>
       </table>
-    </div>
+      <table className="vertical" aria-labelledby="sim-legenda-precos">
+        <thead>
+          <tr>
+            <th scope="col">Ficou</th>
+            <th scope="col">Paga</th>
+          </tr>
+        </thead>
+        <tbody>
+          {precos.map(({ m, p }) => (
+            <tr key={m}>
+              <th scope="row">{duracao(m)}</th>
+              <td className={classe(p.motivo)}>{numBR(p.valor, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      </div>
+    </>
   );
 }
