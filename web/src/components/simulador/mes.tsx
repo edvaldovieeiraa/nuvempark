@@ -43,6 +43,9 @@ export function Mes(p: Props) {
   const relogio = useRef<ReturnType<typeof setTimeout> | null>(null);
   const negativo = p.mes.resultado < 0;
 
+  // Clique normal, Ctrl/Cmd+clique e botão do meio (nova aba) gravam a tabela.
+  const levarTabela = () => (p.tabela ? gravarSimulacao(p.tabela) : apagarSimulacao());
+
   async function copiar() {
     const url = p.linkDaSimulacao();
     try {
@@ -115,7 +118,8 @@ export function Mes(p: Props) {
               <a
                 className="btn btn-verde"
                 href={p.urlCadastro}
-                onClick={() => (p.tabela ? gravarSimulacao(p.tabela) : apagarSimulacao())}
+                onClick={levarTabela}
+                onAuxClick={levarTabela}
               >
                 {p.tabela ? "Testar grátis com esta tabela" : "Testar grátis"} <ArrowRight size={18} aria-hidden />
               </a>

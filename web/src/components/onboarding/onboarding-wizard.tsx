@@ -143,7 +143,7 @@ function Wizard({ aoAdiar }: { aoAdiar: () => void }) {
     apagarSimulacao();
   };
 
-  const num =(s: string) => Number(s.replace(/\./g, "").replace(",", ".")) || 0;
+  const num = (s: string) => Number(s.replace(/\./g, "").replace(",", ".")) || 0;
 
   const ir = (proxima: Tela, dir: number) => {
     setDirecao(dir);
