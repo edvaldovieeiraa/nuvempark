@@ -28,10 +28,10 @@ void main() {
     // Uma v2 pode não ter degraus/dias do jeito da v1: mesmo assim o app v1
     // precisa saber que ela existe, para não cobrar a tabela pelo preço base.
     final regras = RegraHorario.listaDoJson([
-      {'id': 'futura', 'nome': 'Nova', 'requer': 2, 'formato': 'outro'},
+      {'id': 'futura', 'nome': 'Nova', 'requer': 3, 'formato': 'outro'},
     ]);
     expect(regras, hasLength(1));
-    expect(regras.single.requer, 2);
+    expect(regras.single.requer, 3);
   });
 
   test('só 24:00 é aceito com hora 24', () {

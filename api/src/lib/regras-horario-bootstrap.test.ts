@@ -41,14 +41,18 @@ describe('tarifaVaiParaApp', () => {
     expect(tarifaVaiParaApp({ regras_horario: [{ lixo: true }] }, 0)).toBe(false);
     expect(tarifaVaiParaApp({ regras_horario: JSON.stringify([regraV1]) }, 0)).toBe(false);
   });
-  it('app v1 recebe regras v1', () => {
-    expect(tarifaVaiParaApp({ regras_horario: [regraV1] }, 1)).toBe(true);
-    expect(tarifaVaiParaApp({ regras_horario: [{ ...regraV1, requer: 1 }] }, 1)).toBe(true);
+  it('app v1 (cálculo antigo) não recebe tabela com regras', () => {
+    expect(tarifaVaiParaApp({ regras_horario: [regraV1] }, 1)).toBe(false);
+    expect(tarifaVaiParaApp({ regras_horario: [{ ...regraV1, requer: 2 }] }, 1)).toBe(false);
+    expect(tarifaVaiParaApp({ regras_horario: [] }, 1)).toBe(true);
   });
-  it('app v1 não recebe tabela com regra que requer v2', () => {
-    expect(
-      tarifaVaiParaApp({ regras_horario: [regraV1, { id: 'n', requer: 2, formato: 'novo' }] }, 1),
-    ).toBe(false);
+  it('app v2 recebe regras v1 e v2', () => {
+    expect(tarifaVaiParaApp({ regras_horario: [regraV1] }, 2)).toBe(true);
     expect(tarifaVaiParaApp({ regras_horario: [{ ...regraV1, requer: 2 }] }, 2)).toBe(true);
+  });
+  it('app v2 não recebe tabela com regra que requer v3', () => {
+    expect(
+      tarifaVaiParaApp({ regras_horario: [regraV1, { id: 'n', requer: 3, formato: 'novo' }] }, 2),
+    ).toBe(false);
   });
 });

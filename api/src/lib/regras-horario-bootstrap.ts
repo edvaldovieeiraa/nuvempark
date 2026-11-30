@@ -9,10 +9,17 @@
  * tabela com regra de `requer` maior.
  *
  * Tabela sem regras (ou banco sem a coluna) vai para todo mundo, como hoje.
+ *
+ * v2 (2026-11-29): a 1ª fração passou a ser cobrada uma vez por estadia. Um
+ * app v1 (1.0.2 a 1.0.4) cobraria as regras do jeito antigo e daria valor
+ * diferente do QR, então tabela com regras só vai para app v2 ou mais novo.
  */
 import { regrasDoJson } from './tarifa-trechos.js';
 
 const TOKEN = /^regras_horario_v(\d+)$/;
+
+/** Menor versão de app que recebe tabela com regras (cálculo v2). */
+export const VERSAO_MINIMA_COM_REGRAS = 2;
 
 /** Maior versão de regras declarada em `modalidades` (0 = nenhuma). */
 export function versaoRegrasDeclarada(modalidades: string): number {
@@ -30,9 +37,10 @@ export function tarifaVaiParaApp(
   versao: number,
 ): boolean {
   const bruto = tarifa.regras_horario;
-  if (versao <= 0) {
-    // App antigo: qualquer item na lista tira a tabela, mesmo malformado —
-    // na dúvida, não cobrar pelo preço base algo que tem horário.
+  if (versao < VERSAO_MINIMA_COM_REGRAS) {
+    // App sem regras ou com o cálculo v1: qualquer item na lista tira a
+    // tabela, mesmo malformado — na dúvida, não cobrar algo que tem horário
+    // de um jeito diferente do QR e do painel.
     return !temItens(bruto);
   }
   return regrasDoJson(bruto).every((r) => r.requer <= versao);

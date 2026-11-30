@@ -67,6 +67,7 @@ void main() {
         expect(t.regraNome, x['regra'], reason: 'trecho $i regra');
         expect(t.minutos, x['minutos'], reason: 'trecho $i minutos');
         expect(t.centavos, x['centavos'], reason: 'trecho $i centavos');
+        expect(t.pelaAdicional, x['adicional'] ?? false, reason: 'trecho $i pelo adicional');
       }
     });
   }

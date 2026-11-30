@@ -43,7 +43,7 @@ class BootstrapRepository {
     final resp = await dio.get<Map<String, dynamic>>(
       Env.bootstrapUrl,
       // `modalidades`: o que este app sabe cobrar. `hospede` = tabela de diária
-      // de hóspede; `regras_horario_v1` = regras de horário versão 1. Sem eles
+      // de hóspede; `regras_horario_v2` = regras de horário versão 2. Sem eles
       // (app antigo) a API não manda essas tabelas.
       queryParameters: {
         'patio_id': patioId,

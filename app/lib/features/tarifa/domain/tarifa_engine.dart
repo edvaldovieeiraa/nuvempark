@@ -12,7 +12,11 @@ import 'regra_horario.dart';
 ///  1. Tolerância  → R$ 0,00 (sobre a estadia inteira)
 ///  2. Pernoite    → tarifa.pernoiteValor
 ///  3. Trechos     → cada trecho cobrado pela regra de horário em vigor ou pelo
-///                   preço base (fração inicial + adicionais)
+///                   preço base (fração inicial + adicionais). A 1ª fração é
+///                   cobrada uma vez só (regras v2): o primeiro trecho cobrado
+///                   paga a tabela; cada trecho seguinte paga o MENOR entre a
+///                   tabela e só o adicional da sua regra. Regra sem adicional
+///                   (preço fechado) cobra o preço fechado.
 ///  4. Teto diária → sobre a SOMA dos trechos
 ///
 /// Horários sempre no relógio de Brasília, qualquer que seja o fuso do aparelho.
@@ -72,12 +76,21 @@ abstract final class TarifaEngine {
 
     final trechos = <TrechoCobranca>[];
     var total = 0;
-    for (final b in validos) {
+    for (var i = 0; i < validos.length; i++) {
+      final b = validos[i];
       final minutos = b.fim.difference(b.inicio).inSeconds ~/ 60;
       final r = b.regra;
-      final centavos = r == null
-          ? _preco(baseDegraus, tarifa.fracaoAdicionalMinutos, baseAdicionalCentavos, minutos)
-          : _preco(r.degraus, r.adicionalMinutos, r.adicionalCentavos, minutos);
+      final degraus = r == null ? baseDegraus : r.degraus;
+      final adMin = r == null ? tarifa.fracaoAdicionalMinutos : r.adicionalMinutos;
+      final adCent = r == null ? baseAdicionalCentavos : r.adicionalCentavos;
+      final cheio = _preco(degraus, adMin, adCent, minutos);
+      // 1ª fração uma vez só: do segundo trecho em diante, o menor entre a
+      // tabela e só o adicional. Sem adicional (preço fechado), a tabela.
+      final soAdicional = i > 0 && adCent > 0 && adMin > 0
+          ? ((minutos + adMin - 1) ~/ adMin) * adCent
+          : null;
+      final pelaAdicional = soAdicional != null && soAdicional < cheio;
+      final centavos = pelaAdicional ? soAdicional : cheio;
       total += centavos;
       trechos.add(TrechoCobranca(
         inicio: deBrasilia(b.inicio),
@@ -86,6 +99,7 @@ abstract final class TarifaEngine {
         centavos: centavos,
         regraId: r?.id,
         regraNome: r?.nome,
+        pelaAdicional: pelaAdicional,
       ));
     }
 

@@ -21,6 +21,7 @@ class TrechoCobranca {
     required this.centavos,
     this.regraId,
     this.regraNome,
+    this.pelaAdicional = false,
   });
 
   /// Instantes reais (UTC). Para exibir, converter com `paraBrasilia`.
@@ -32,6 +33,9 @@ class TrechoCobranca {
   /// Nulo = preço base.
   final String? regraId;
   final String? regraNome;
+
+  /// Trecho seguinte cobrado só pelo adicional (mais barato que a tabela).
+  final bool pelaAdicional;
 
   bool get isPrecoBase => regraId == null;
   double get valor => centavos / 100;

@@ -21,6 +21,8 @@ interface TrechoEsperado {
   regra: string | null;
   minutos: number;
   centavos: number;
+  /** Trecho seguinte cobrado pelo adicional (regra v2). Ausente = false. */
+  adicional?: boolean;
 }
 interface Caso {
   nome: string;
@@ -45,7 +47,7 @@ interface Resultado {
   valor: number;
   motivo: string;
   duracaoMinutos: number;
-  trechos: { inicio: Date; fim: Date; regraNome: string | null; minutos: number; centavos: number }[];
+  trechos: { inicio: Date; fim: Date; regraNome: string | null; minutos: number; centavos: number; pelaAdicional: boolean }[];
 }
 
 const motores: Record<string, (c: Caso) => Resultado> = {
@@ -111,6 +113,7 @@ for (const [nomeMotor, calcular] of Object.entries(motores)) {
           expect(t.regraNome, `trecho ${i} regra`).toBe(x.regra);
           expect(t.minutos, `trecho ${i} minutos`).toBe(x.minutos);
           expect(t.centavos, `trecho ${i} centavos`).toBe(x.centavos);
+          expect(t.pelaAdicional, `trecho ${i} pelo adicional`).toBe(x.adicional ?? false);
         });
       });
     }
@@ -139,9 +142,9 @@ describe('regrasDoJson (igual ao parse do app)', () => {
   });
 
   it('regra de versão futura com formato novo continua marcando a tabela', () => {
-    const regras = regrasDoJson([{ id: 'futura', nome: 'Nova', requer: 2, formato: 'outro' }]);
+    const regras = regrasDoJson([{ id: 'futura', nome: 'Nova', requer: 3, formato: 'outro' }]);
     expect(regras).toHaveLength(1);
-    expect(regras[0]!.requer).toBe(2);
+    expect(regras[0]!.requer).toBe(3);
   });
 
   it('só 24:00 é aceito com hora 24', () => {

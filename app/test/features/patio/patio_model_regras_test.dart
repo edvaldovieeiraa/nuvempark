@@ -66,7 +66,7 @@ void main() {
 
   test('tabela com regra de app mais novo sai de todas as listas', () {
     final p = _patio([
-      _tarifa('nova', regras: [_regra(requer: 2)]),
+      _tarifa('nova', regras: [_regra(requer: 3)]),
       _tarifa('moto'),
     ]);
     expect(p.tabelasVisiveis('carro').map((t) => t.id), ['moto']);
@@ -77,7 +77,7 @@ void main() {
 
   test('atraso de hóspede nunca cobra por tabela que exige app mais novo', () {
     final hosp = _tarifa('hosp', modalidade: 'hospede', atraso: 'nova');
-    final p = _patio([_tarifa('nova', regras: [_regra(requer: 2)]), hosp]);
+    final p = _patio([_tarifa('nova', regras: [_regra(requer: 3)]), hosp]);
     expect(p.tarifaAtraso(hosp), isNull, reason: 'sem outra avulsa: diárias inteiras');
   });
 }

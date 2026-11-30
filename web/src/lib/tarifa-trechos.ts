@@ -11,7 +11,11 @@
  * Precedência (spec regras-horario-tarifa, req. 4):
  *  1. Tolerância  → R$ 0,00 (sobre a estadia inteira, em segundos)
  *  2. Pernoite    → pernoite_valor (janela no relógio de Brasília)
- *  3. Trechos     → cada trecho pela regra em vigor ou pelo preço base
+ *  3. Trechos     → cada trecho pela regra em vigor ou pelo preço base. A 1ª
+ *                   fração é cobrada uma vez só (regras v2): o primeiro trecho
+ *                   cobrado paga a tabela; cada trecho seguinte paga o MENOR
+ *                   entre a tabela e só o adicional da sua regra. Regra sem
+ *                   adicional (preço fechado) cobra o preço fechado.
  *  4. Teto diária → sobre a SOMA dos trechos
  *
  * Horários SEMPRE no relógio de Brasília (UTC−3 fixo, sem horário de verão
@@ -19,8 +23,11 @@
  * em centavos inteiros.
  */
 
-/** Versão das regras que este código entende (token `regras_horario_v1`). */
-export const REGRAS_HORARIO_VERSAO_SUPORTADA = 1;
+/**
+ * Versão das regras que este código entende (token `regras_horario_v<N>`).
+ * v2 (2026-11-29): a 1ª fração é cobrada uma vez por estadia.
+ */
+export const REGRAS_HORARIO_VERSAO_SUPORTADA = 2;
 
 /** "Até `ateMinutos` minutos, cobrar `centavos`". */
 export interface DegrauPreco {
@@ -57,6 +64,8 @@ export interface TrechoCobranca {
   /** null = preço base. */
   regraId: string | null;
   regraNome: string | null;
+  /** Trecho seguinte cobrado só pelo adicional (mais barato que a tabela). */
+  pelaAdicional: boolean;
 }
 
 export interface ConfigCalculo {
@@ -289,12 +298,19 @@ export function calcularComTrechos(
 
   const trechos: TrechoCobranca[] = [];
   let total = 0;
-  for (const b of validos) {
+  for (const [i, b] of validos.entries()) {
     const minutos = Math.floor(Math.floor((b.fim - b.inicio) / SEGUNDO) / 60);
     const r = b.regra;
-    const c = r === null
-      ? preco(baseDegraus, tarifa.fracaoAdicionalMinutos, baseAdicional, minutos)
-      : preco(r.degraus, r.adicionalMinutos, r.adicionalCentavos, minutos);
+    const degraus = r === null ? baseDegraus : r.degraus;
+    const adMin = r === null ? tarifa.fracaoAdicionalMinutos : r.adicionalMinutos;
+    const adCent = r === null ? baseAdicional : r.adicionalCentavos;
+    const cheio = preco(degraus, adMin, adCent, minutos);
+    // 1ª fração uma vez só: do segundo trecho em diante, o menor entre a
+    // tabela e só o adicional. Sem adicional (preço fechado), a tabela.
+    const soAdicional =
+      i > 0 && adCent > 0 && adMin > 0 ? Math.ceil(minutos / adMin) * adCent : null;
+    const pelaAdicional = soAdicional !== null && soAdicional < cheio;
+    const c = pelaAdicional ? soAdicional : cheio;
     total += c;
     trechos.push({
       inicio: deBrasilia(b.inicio),
@@ -303,6 +319,7 @@ export function calcularComTrechos(
       centavos: c,
       regraId: r?.id ?? null,
       regraNome: r?.nome ?? null,
+      pelaAdicional,
     });
   }
 

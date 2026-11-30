@@ -21,7 +21,7 @@ const _regra = {
 };
 
 void main() {
-  test('declara que entende regras de horário v1 (sem perder o hóspede)', () async {
+  test('declara que entende regras de horário v2 (sem perder o hóspede)', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     Map<String, dynamic>? query;
     final dio = fakeDio((o) {
@@ -32,7 +32,7 @@ void main() {
     await BootstrapRepository(dio: dio, db: db).sincronizar('p1');
 
     final tokens = (query!['modalidades'] as String).split(',');
-    expect(tokens, containsAll(['hospede', 'regras_horario_v1']));
+    expect(tokens, containsAll(['hospede', 'regras_horario_v2']));
     await db.close();
   });
 
@@ -74,10 +74,10 @@ void main() {
     await db.close();
   });
 
-  test('regra de app mais novo (requer 2) é reconhecida', () {
+  test('regra de app mais novo (requer 3) é reconhecida', () {
     final regras = RegraHorario.listaDoJson([
-      {..._regra, 'degraus': [{'ate_minutos': 720, 'valor': 20.0}], 'requer': 2},
+      {..._regra, 'degraus': [{'ate_minutos': 720, 'valor': 20.0}], 'requer': 3},
     ]);
-    expect(regras.single.requer, 2);
+    expect(regras.single.requer, 3);
   });
 }

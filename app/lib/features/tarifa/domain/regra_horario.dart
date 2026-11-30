@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 /// Versão das regras de horário que ESTE app entende. O bootstrap recebe
-/// `regras_horario_v1` deste app; uma regra com `requer` maior foi feita para
+/// `regras_horario_v<N>` deste app; uma regra com `requer` maior foi feita para
 /// um app mais novo, e a tabela dela não pode ser cobrada aqui.
-const int regrasHorarioVersaoSuportada = 1;
+/// v2 (2026-11-29): a 1ª fração é cobrada uma vez por estadia; a API só manda
+/// tabela com regras para app v2 ou mais novo.
+const int regrasHorarioVersaoSuportada = 2;
 
 /// "Até [ateMinutos] minutos, cobrar [centavos]".
 class DegrauPreco {

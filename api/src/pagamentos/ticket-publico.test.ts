@@ -216,7 +216,7 @@ describe('tabela com regras de horário', () => {
   it('regra feita para um motor mais novo: a página não inventa valor', () => {
     const e = derivarEstado({
       ticket: ticket({ entrada }),
-      tarifa: { ...tarifa, regras: regrasDoJson([comercial, { id: 'x', requer: 2 }]) },
+      tarifa: { ...tarifa, regras: regrasDoJson([comercial, { id: 'x', requer: 3 }]) },
       agora: new Date('2026-11-24T09:10:00-03:00'),
     });
     expect(e.valorAtual).toBeNull();
