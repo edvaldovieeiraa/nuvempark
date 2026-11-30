@@ -9,7 +9,7 @@ import { schemaFaq, schemaMigalhas } from "@/lib/blog-seo";
 import { TRIAL_DIAS } from "@/lib/criar-conta";
 import { PRECO_MENSAL, schemaSimulador } from "@/lib/site-seo";
 import { CAMINHO_SIMULADOR } from "@/lib/simulador/constantes";
-import { DESCRICAO_SEO, FAQ_SIMULADOR, TITULO_SEO, TITULO_SIMULADOR } from "@/lib/simulador/conteudo";
+import { DESCRICAO_SEO, TITULO_SEO, TITULO_SIMULADOR, faqSimulador } from "@/lib/simulador/conteudo";
 import { urlApp, urlSite } from "@/lib/urls";
 
 /**
@@ -42,7 +42,9 @@ const MIGALHAS = [
 ];
 
 export default function SimuladorFaturamentoPage() {
-  const faq = schemaFaq(FAQ_SIMULADOR);
+  // Mesma lista no <details> e no JSON-LD (SEO.md §4.8).
+  const itensFaq = faqSimulador(TRIAL_DIAS);
+  const faq = schemaFaq(itensFaq);
   const preco = PRECO_MENSAL.replace(".", ",");
   return (
     <>
@@ -71,7 +73,7 @@ export default function SimuladorFaturamentoPage() {
           </>
         }
       >
-        <ConteudoEstatico />
+        <ConteudoEstatico faq={itensFaq} />
       </Simulador>
       <JsonLd dados={schemaSimulador(CAMINHO_SIMULADOR, TITULO_SIMULADOR, DESCRICAO_SEO)} />
       <JsonLd dados={schemaMigalhas(MIGALHAS)} />

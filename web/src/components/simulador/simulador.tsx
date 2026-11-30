@@ -2,24 +2,16 @@
 
 import { Info } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  CAMPOS,
-  CAMPOS_MOVIMENTO,
-  CAMPOS_TABELA,
-  EXEMPLO,
-  FAIXAS,
-  type Campo,
-  type Valores,
-} from "@/lib/simulador/constantes";
+import { CAMPOS, CAMPOS_FAIXA, CAMPOS_TABELA, EXEMPLO, type Campo, type Valores } from "@/lib/simulador/constantes";
 import {
   calcularMes,
   equilibrio,
   movimentoDe,
   tabelaDe,
-  ticketPorFaixas,
   type Equilibrio,
   type Mes as DadosMes,
 } from "@/lib/simulador/calculo";
+import { resultadoBloqueado, ticketVigente } from "@/lib/simulador/estado";
 import { codificar, decodificar } from "@/lib/simulador/fragmento";
 import { LIMITES, errosCruzados, formatarCampo, lerNumeroBR, validarCampo } from "@/lib/simulador/limites";
 import { BarraMobile } from "./barra-mobile";
@@ -53,19 +45,26 @@ const textosDe = (v: Valores) =>
 /** Recalcula erros cruzados e, se tudo fecha, o resultado (spec req. 6, 9, 11). */
 function resolver(e: Omit<Estado, "ultimo"> & { ultimo?: Resultado }): Estado {
   const erros = { ...e.erros, ...errosCruzados(e.valores) };
-
-  const faixas = ticketPorFaixas(tabelaDe(e.valores), FAIXAS.map((f) => e.valores[f.id]));
-  const ticket = e.modoTicket ? (erros.ticketManual ? null : e.valores.ticketManual) : faixas.ok ? faixas.ticket : null;
-  const movimentoOk = CAMPOS_MOVIMENTO.every((c) => !erros[c]);
+  const { ticket } = ticketVigente(e.valores, e.modoTicket, erros);
 
   let ultimo = e.ultimo;
-  if (ticket !== null && movimentoOk) {
+  if (ticket !== null && !resultadoBloqueado(erros, e.modoTicket)) {
     const m = movimentoDe(e.valores);
     ultimo = { ticket, mes: calcularMes(m, ticket), equilibrio: equilibrio(m, ticket), custos: m.custos, pct: m.pct };
   }
   // Só acontece no primeiro cálculo, que é sempre de valores válidos (exemplo ou link já validado).
   if (!ultimo) throw new Error("simulador: primeiro cálculo sem resultado válido");
   return { ...e, ultimo };
+}
+
+/** Aplica o texto digitado num campo: valida, guarda o último válido, recalcula. */
+function aplicarTexto(e: Estado, campo: Campo, texto: string): Estado {
+  const r = validarCampo(campo, texto);
+  const erros = { ...e.erros };
+  if (r.ok) delete erros[campo];
+  else erros[campo] = r.erro;
+  const valores = r.ok ? { ...e.valores, [campo]: r.valor } : e.valores;
+  return resolver({ ...e, textos: { ...e.textos, [campo]: texto }, valores, erros, editou: true });
 }
 
 function novoEstado(valores: Valores, modoTicket: boolean, veioDoLink: boolean): Estado {
@@ -88,22 +87,21 @@ export function Simulador({
   const [estado, setEstado] = useState<Estado>(() => novoEstado(EXEMPLO, false, false));
 
   // Link compartilhado: o fragmento só existe no navegador (nunca chega ao
-  // servidor), então a leitura tem de ser depois da hidratação.
+  // servidor), então a leitura é depois da hidratação — e de novo quando o
+  // fragmento muda (voltar/avançar, link colado na mesma aba). O
+  // `history.replaceState` do "Copiar link" não dispara `hashchange`.
   useEffect(() => {
-    const lido = decodificar(window.location.hash);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com a URL (sistema externo) uma vez, ao abrir
-    if (lido.veioDoLink) setEstado(novoEstado(lido.valores, lido.modoTicket, true));
+    const ler = () => {
+      const lido = decodificar(window.location.hash);
+      if (lido.veioDoLink) setEstado(novoEstado(lido.valores, lido.modoTicket, true));
+    };
+    ler();
+    window.addEventListener("hashchange", ler);
+    return () => window.removeEventListener("hashchange", ler);
   }, []);
 
   function mudar(campo: Campo, texto: string) {
-    setEstado((e) => {
-      const r = validarCampo(campo, texto);
-      const erros = { ...e.erros };
-      if (r.ok) delete erros[campo];
-      else erros[campo] = r.erro;
-      const valores = r.ok ? { ...e.valores, [campo]: r.valor } : e.valores;
-      return resolver({ ...e, textos: { ...e.textos, [campo]: texto }, valores, erros, editou: true });
-    });
+    setEstado((e) => aplicarTexto(e, campo, texto));
   }
 
   function sair(campo: Campo) {
@@ -114,10 +112,13 @@ export function Simulador({
   }
 
   function passar(campo: Campo, delta: number) {
-    const l = LIMITES[campo];
-    const atual = lerNumeroBR(estado.textos[campo]) ?? estado.valores[campo];
-    const novo = Math.min(l.max, Math.max(l.min, Math.round((atual + delta) * 10) / 10));
-    mudar(campo, formatarCampo(campo, novo));
+    // Dentro do atualizador: dois toques no mesmo quadro somam os dois passos.
+    setEstado((e) => {
+      const l = LIMITES[campo];
+      const atual = lerNumeroBR(e.textos[campo]) ?? e.valores[campo];
+      const novo = Math.min(l.max, Math.max(l.min, Math.round((atual + delta) * 10) / 10));
+      return aplicarTexto(e, campo, formatarCampo(campo, novo));
+    });
   }
 
   function voltarAoExemplo() {
@@ -134,16 +135,12 @@ export function Simulador({
   const erros = { ...estado.erros, ...errosCruzados(estado.valores) };
   const l: Ligacao = { textos: estado.textos, erros, aoMudar: mudar, aoSair: sair, aoPassar: passar };
   const tabela = tabelaDe(estado.valores);
-  const faixas = ticketPorFaixas(tabela, FAIXAS.map((f) => estado.valores[f.id]));
-  const ticketAtual = estado.modoTicket
-    ? erros.ticketManual
-      ? null
-      : estado.valores.ticketManual
-    : faixas.ok
-      ? faixas.ticket
-      : null;
-  const desatualizado = ticketAtual === null || CAMPOS_MOVIMENTO.some((c) => erros[c]);
+  const { faixas, ticket: ticketAtual } = ticketVigente(estado.valores, estado.modoTicket, erros);
+  // Mesma regra do recálculo: qualquer campo da conta com erro → último valor válido, com etiqueta.
+  const desatualizado = ticketAtual === null || resultadoBloqueado(erros, estado.modoTicket);
   const tabelaComErro = CAMPOS_TABELA.some((c) => erros[c]);
+  const camposDoTicket: readonly Campo[] = [...CAMPOS_TABELA, ...(estado.modoTicket ? (["ticketManual"] as const) : CAMPOS_FAIXA)];
+  const ticketDesatualizado = ticketAtual === null || camposDoTicket.some((c) => erros[c]);
   const { ultimo } = estado;
 
   const selo = estado.editou
@@ -188,7 +185,7 @@ export function Simulador({
             precos={faixas.precos}
             diferenca={faixas.ok ? 0 : faixas.diferenca}
             ticket={ultimo.ticket}
-            desatualizado={ticketAtual === null}
+            desatualizado={ticketDesatualizado}
             modoTicket={estado.modoTicket}
             aoTrocarModo={() => setEstado((e) => resolver({ ...e, modoTicket: !e.modoTicket }))}
           />

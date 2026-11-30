@@ -1,13 +1,14 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { FAQ_SIMULADOR, LEITURAS, formulasDoExemplo } from "@/lib/simulador/conteudo";
+import type { BlogFaqItem } from "@/lib/blog";
+import { LEITURAS, formulasDoExemplo } from "@/lib/simulador/conteudo";
 
 /**
  * Conteúdo estático do simulador (componente de servidor): como a conta é
  * feita, FAQ em `<details>` nativo (a resposta está no HTML — AGENTS.md) e as
  * leituras do blog. Vai como `children` do simulador, depois do mês.
  */
-export function ConteudoEstatico() {
+export function ConteudoEstatico({ faq }: { faq: BlogFaqItem[] }) {
   const f = formulasDoExemplo();
   return (
     <>
@@ -55,7 +56,7 @@ export function ConteudoEstatico() {
         <div className="wrap wrap-texto">
           <h2 id="sim-t-faq">Perguntas frequentes</h2>
           <div style={{ marginTop: 16 }}>
-            {FAQ_SIMULADOR.map((item) => (
+            {faq.map((item) => (
               <details key={item.pergunta}>
                 <summary>
                   {item.pergunta}
