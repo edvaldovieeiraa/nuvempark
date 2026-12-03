@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPLE_APP_ID, CAMINHO_ENTRAR, montarAasa, montarAssetLinks } from "@/lib/verificacao-app";
+import { ANDROID_CERT_SHA256, APPLE_APP_ID, CAMINHO_ENTRAR, montarAasa, montarAssetLinks } from "@/lib/verificacao-app";
 import { urlEntrar } from "@/lib/link-acesso";
 
 describe("montarAssetLinks", () => {
@@ -19,6 +19,24 @@ describe("montarAssetLinks", () => {
         },
       },
     ]);
+  });
+});
+
+describe("ANDROID_CERT_SHA256", () => {
+  it("traz a chave de assinatura da Play (quem instala pela loja recebe esta)", () => {
+    expect(ANDROID_CERT_SHA256).toContain(
+      "B4:5E:9A:1C:ED:69:24:9E:45:BD:B3:EC:C3:69:A9:6C:B9:FA:67:CA:4A:AC:C6:F5:E4:7B:18:12:7F:AA:D9:79",
+    );
+  });
+
+  it("toda impressão tem o formato que o Android aceita: 32 bytes em hex maiúsculo com ':'", () => {
+    for (const fp of ANDROID_CERT_SHA256) {
+      expect(fp).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    }
+  });
+
+  it("o arquivo publicado (padrão) associa o app com essas impressões", () => {
+    expect(montarAssetLinks()[0]?.target.sha256_cert_fingerprints).toEqual([...ANDROID_CERT_SHA256]);
   });
 });
 

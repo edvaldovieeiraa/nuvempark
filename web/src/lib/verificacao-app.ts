@@ -21,7 +21,12 @@ import { PLAY_STORE } from "@/lib/app-links";
  * Vazio = o domínio não fica associado: o link abre a página /entrar no
  * navegador, que funciona, mas não abre o app direto.
  */
-export const ANDROID_CERT_SHA256: readonly string[] = [];
+export const ANDROID_CERT_SHA256: readonly string[] = [
+  // Chave de assinatura do app na Play (gerada pela Google), lida na Play
+  // Console em 2026-12-01. A ParkFlow (5B:08:0B:F6:…) é só a chave de UPLOAD e
+  // não entra: nenhum APK avulso com link de acesso foi distribuído.
+  "B4:5E:9A:1C:ED:69:24:9E:45:BD:B3:EC:C3:69:A9:6C:B9:FA:67:CA:4A:AC:C6:F5:E4:7B:18:12:7F:AA:D9:79",
+];
 
 /** Team ID + bundle id do app iOS (project.pbxproj: DEVELOPMENT_TEAM / PRODUCT_BUNDLE_IDENTIFIER). */
 export const APPLE_APP_ID = "ZKYA67VRXB.com.nuvempark.nuvemparkApp";
